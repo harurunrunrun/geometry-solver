@@ -50,6 +50,19 @@ int main() {
         s.add_left_of(c, a, b);
         return s.query_value(s.y_expr(c)).value;
     });
+    measure("circle candidate values", 100, [](int i) {
+        GeoSolver<> s;
+        auto a = s.point(i, 0), b = s.point(i + 6, 0), c = s.point();
+        s.construct_circle_circle_point(c, a, 25, b, 25);
+        auto roots = s.query_value_candidates(s.y_expr(c));
+        return roots.values.at(1) - roots.values.at(0);
+    });
+    measure("circle maximum", 100, [](int i) {
+        GeoSolver<> s;
+        auto center = s.point(i, 2), p = s.point();
+        s.add_on_circle(p, center, 25);
+        return s.maximize_value(s.x_expr(p)).value;
+    });
     measure("max quadrilateral", 5, [](int i) {
         std::vector<PointI> p;
         for (int x = 0; x < 200; ++x) p.push_back({x, x * x * (i + 1)});
