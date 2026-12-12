@@ -1,0 +1,55 @@
+#include "solver.hpp"
+#include <chrono>
+#include <iomanip>
+#include <iostream>
+#include <random>
+
+using namespace gs;
+
+template<class F>
+void measure(const char* label, F run) {
+    std::vector<double> samples;
+    Real check = 0;
+    for (int trial = 0; trial < 5; ++trial) {
+        auto start = std::chrono::steady_clock::now();
+        Real value = run();
+        auto elapsed = std::chrono::steady_clock::now() - start;
+        if (trial && check != value) throw std::runtime_error("unstable result");
+        samples.push_back(std::chrono::duration<double, std::micro>(elapsed).count());
+        check = value;
+    }
+    std::sort(samples.begin(), samples.end());
+    std::cout << label << "  " << std::fixed << std::setprecision(3) << samples[2]
+              << " us/case  checksum=" << std::setprecision(20) << check << std::endl;
+}
+
+int main() {
+    std::mt19937 rng(1812);
+    std::vector<PointR> pts;
+    auto pair = [&] {
+        auto p = closest_pair(pts);
+        return (Real(p.first) * pts.size() + p.second) + p.distance;
+    };
+    pts.assign(1024, {1, 1});
+    measure("duplicates 1024", pair);
+    pts.resize(2048, {1, 1});
+    measure("duplicates 2048", pair);
+    pts.resize(200000);
+    for (auto& p : pts) p = {Real(rng()), Real(rng())};
+    measure("closest pair 200k", pair);
+    measure("distance 200k", [&] { return closest_pair_distance(pts); });
+    for (int i = 0; i < 200000; ++i) pts[i] = {Real(i % 500), Real(i / 500)};
+    measure("grid 200k", pair);
+
+    std::vector<PointI> points;
+    std::vector<std::array<long long, 4>> boxes;
+    for (int i = 0; i < 200000; ++i) {
+        points.push_back({I64(rng()), I64(rng())});
+        long long x = rng(), y = rng(), r = rng() % 1000000000;
+        boxes.push_back({x-r, y-r, x+r, y+r});
+    }
+    measure("rectangles 200k", [&] {
+        auto counts = count_points_in_rectangles(points, boxes);
+        return std::accumulate(counts.begin(), counts.end(), 0LL);
+    });
+}
