@@ -391,7 +391,101 @@ static void diamonds() {
     }
 }
 
+static void distance_ranges() {
+    GeoSolver<> s;
+    auto o = s.point(0,0), p = s.point();
+    s.fix_y(p,3);
+    s.add_distance2_range(p,o,10,25);
+    auto x = s.x_expr(p);
+    auto hi = s.maximize_value(x), lo = s.minimize_value(x);
+    assert(hi.optimality_certified && hi.feasibility_certified && hi.attained);
+    assert(hi.lower_bound <= 4 && 4 <= hi.upper_bound);
+    assert(std::abs(hi.value - 4) <= hi.error_bound && hi.error_bound < 1e-12L);
+    assert(lo.optimality_certified && lo.feasibility_certified && lo.attained);
+    assert(lo.lower_bound <= -4 && -4 <= lo.upper_bound);
+    assert(std::abs(lo.value + 4) <= lo.error_bound && lo.error_bound < 1e-12L);
+    for (int a : {0,1,4,5}) {
+        auto fixed = s;
+        fixed.fix_x(p,a);
+        auto r = fixed.satisfiable();
+        assert(r.feasibility_certified && r.value == (a == 1 || a == 4));
+    }
+    s.clear();
+    o = s.point(0,0);
+    p = s.point();
+    s.fix_y(p,3);
+    s.add_distance2_range(p,o,25,25);
+    auto v = s.query_value_candidates(s.x_expr(p));
+    assert(v.feasibility_certified && v.solution_set_complete);
+    assert(v.values == std::vector<Real>({-4,4}));
+}
+
+static void constructions() {
+    GeoSolver<> s;
+    auto a = s.point(0,0), b = s.point(6,0), c = s.point(0,6);
+    auto check = [&](PointId p, Rational x, Rational y) {
+        auto v = s.query_point(p);
+        assert(v.feasibility_certified && v.value.exact);
+        assert(v.value.x_exact == x && v.value.y_exact == y);
+    };
+    auto d = s.point();
+    s.add_division_point(d,b,c,1,2);
+    check(d,2,4);
+    auto g = s.point();
+    s.add_centroid(g,a,b,c);
+    check(g,2,2);
+    auto f = s.point();
+    s.construct_foot(f,g,a,b);
+    check(f,2,0);
+    auto m = s.point();
+    s.construct_reflection(m,g,a,b);
+    check(m,2,-2);
+    auto p = s.point();
+    s.construct_line_intersection(p,b,c,g,m);
+    check(p,2,4);
+    auto u = s.point();
+    s.construct_circumcenter(u,a,b,c);
+    check(u,3,3);
+    auto h = s.point();
+    s.construct_orthocenter(h,a,b,c);
+    check(h,0,0);
+    auto t = s.point();
+    s.construct_line_circle_point(t,a,b,g,4);
+    check(t,2,0);
+
+    s.clear();
+    a = s.point();
+    b = s.point();
+    c = s.point();
+    s.fix_x(a, Rational(1,3));
+    s.fix_y(b, 7);
+    s.add_equal_point(c, b);
+    s.add_equal_point(c, a);
+    check(a, Rational(1,3), 7);
+    check(b, Rational(1,3), 7);
+    check(c, Rational(1,3), 7);
+    s.add_not_equal_point(a,b);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+
+    s.clear();
+    auto first = s.point(1,2);
+    auto last = first;
+    for (int i = 0; i < 8; ++i) {
+        auto next = s.point();
+        s.add_equal_point(next,last);
+        last = next;
+    }
+    check(last,1,2);
+    assert(s.satisfiable().value);
+    s.fix_x(last,0);
+    auto bad = s.satisfiable();
+    assert(!bad.value && bad.status == SolveStatus::Infeasible && bad.feasibility_certified);
+    assert(s.query_point(first).status == SolveStatus::Infeasible);
+}
+
 int main() {
+    distance_ranges();
+    constructions();
     distance_bounds();
     nearest_pairs();
     diamonds();

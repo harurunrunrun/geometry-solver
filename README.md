@@ -32,8 +32,9 @@ int main() {
 - `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
 - `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
 - `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
-- `python3 tests/compare.py 789e05b` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
-- `python3 tests/compare.py 789e05b --spatial` は同じ手順で、重複座標、乱数点列、格子点の最近点対と長方形集計を比較する。入力生成は計測に含めない。
+- `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
+- `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
+- `python3 tests/compare.py 399b3f4 --spatial` は同じ手順で、重複座標、乱数点列、格子点の最近点対と長方形集計を比較する。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形とマンハッタン距離の範囲内にある点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -262,6 +263,7 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `ConstraintId add_perpendicular(PointId a, PointId b, PointId c, PointId d);` | ベクトル `AB` と `CD` を垂直にする。 |
 | `ConstraintId add_distance2(PointId a, PointId b, const Rational& d2);` | `\|AB\|^2 = d2` を追加する。 |
 | `ConstraintId add_distance2(PointId a, PointId b, long long d2);` | 同上。整数版。 |
+| `void add_distance2_range(PointId a, PointId b, const Rational& lo, const Rational& hi);` | 二点間の距離の二乗を閉区間 [lo, hi] に制限する。上下限が同じ場合は等式1本、それ以外は不等式2本を登録する。 |
 | `ConstraintId add_same_distance(PointId a, PointId b, PointId c, PointId d);` | `\|AB\| = \|CD\|` を追加する。内部では二乗距離を比較する。 |
 | `ConstraintId add_on_line(PointId p, PointId a, PointId b);` | `P` を直線 `AB` 上に置く。 |
 | `ConstraintId add_dot(PointId a, PointId b, PointId c, PointId d, const Rational& v);` | ベクトル AB と CD の内積を v に固定する。 |
@@ -411,6 +413,22 @@ if (result.optimality_certified && result.attained)
 | `SolveResult<PointValue> query_point(PointId p) const;` | 点の座標を一つの分類結果として返す。 |
 | `SolutionSetResult<PointValue> query_point_candidates(PointId p) const;` | 点の座標候補を列挙する。 |
 | `SolveResult<bool> satisfiable() const;` | 全制約を同時に満たす配置が存在するか調べる。 |
+
+### 円環と直線の共通部分での最大化
+
+原点からの距離の二乗が10以上25以下、かつ y 座標が3の点について、x 座標の最大値を求める。x 座標が取り得る範囲は −4 から −1 と 1 から 4 の2区間になる。
+
+```cpp
+gs::GeoSolver<> s;
+auto o = s.point(0, 0), p = s.point();
+s.fix_y(p, 3);
+s.add_distance2_range(p, o, 10, 25);
+auto r = s.maximize_value(s.x_expr(p));
+if (r.feasibility_certified && r.optimality_certified && r.attained)
+    std::cout << r.value << '\n'; // 4
+```
+
+最適値の包含区間は `[r.lower_bound, r.upper_bound]`。一変数の最適化では、境界の実根がすべて有理数として求まり、実数型で厳密に表せることを確認できた場合、境界の区間細分を省略する。
 
 ### 接点を条件で選ぶ
 
@@ -818,7 +836,13 @@ Real maximum_equal_circle_radius_in_triangle(
 | `parse_fixed_decimal(text, digits)` | 小数文字列を `10^digits` 倍した整数へ変換する。 |
 | `integer_sqrt_floor(value)` | 符号なし128ビット整数の平方根の床。 |
 | `count_lattice_points_in_circle_scaled(cx, cy, radius, scale)` | 固定小数で表した円の内部・円周上にある整数格子点を数える。 |
-| `count_unit_squares_in_circle(radius)` | 原点中心・整数半径の円に完全に含まれる、格子に沿った単位正方形の個数を数える。 |
+| `count_lattice_points_in_annulus_scaled(cx, cy, lo, hi, scale)` | 中心からの距離が内半径 lo 以上、外半径 hi 以下の整数格子点を数える。両円周を含む。lo と hi を等しくすれば円周上だけを数えられる。 |
+| `count_lattice_rectangles_in_circle_scaled(cx, cy, radius, w, h, scale)` | 幅の半分が w、高さの半分が h で座標軸に平行な長方形を、中心が整数格子点になるように置く。全体が円に収まる配置数を返す。接触も含む。 |
+| `count_unit_squares_in_circle(radius)` | 原点中心・整数半径の円に完全に含まれる、中心が整数格子点で座標軸に平行な単位正方形の個数を数える。 |
+
+円に関する `_scaled` 関数では中心座標、半径、長方形の半幅・半高さをすべて正整数 `scale` 倍して渡す。既定の倍率は10,000。半径は二乗せずに指定する。例えば `count_lattice_points_in_annulus_scaled(0, 0, 5, 5, 1)` は12を返す。
+
+中心の左右、上下に分け、横方向の距離が増すにつれて縦方向の探索範囲を狭める。境界判定には128ビット整数を使う。倍率を戻した外半径を R とすると時間は O(1 + R)、追加空間は O(1)。細い円環でも外半径に比例する。戻り値の `long long` に収まらない場合は `std::overflow_error` となる。
 
 #### 偏角順と方向区間
 
