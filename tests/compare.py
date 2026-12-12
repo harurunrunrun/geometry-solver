@@ -16,7 +16,7 @@ def measure(exe):
     return rows
 
 
-def compare(base, mode, tmp, spatial=False):
+def compare(base, mode, tmp, spatial=False, lattice=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -26,6 +26,8 @@ def compare(base, mode, tmp, spatial=False):
     flags = shlex.split(os.environ.get("CPPFLAGS", ""))
     flags += shlex.split(os.environ.get("CXXFLAGS", "-std=c++17 -O2"))
     source = root / "tests" / ("spatial.cpp" if spatial else "benchmark.cpp")
+    if lattice:
+        source = root / "tests/lattice_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
     for exe, include in zip(programs, (tmp, root)):
         subprocess.run(
@@ -49,7 +51,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="Git revision with the original solver.hpp")
     parser.add_argument("--mode", choices=("0", "1"), default="1", help="GS_USE_CPP_INT")
-    parser.add_argument("--spatial", action="store_true", help="time closest pairs and range counts")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--lattice", action="store_true", help="time lattice counts and distance bounds")
+    group.add_argument("--spatial", action="store_true", help="time closest pairs and range counts")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice)
