@@ -57,6 +57,20 @@ int main() {
         auto roots = s.query_value_candidates(s.y_expr(c));
         return roots.values.at(1) - roots.values.at(0);
     });
+    measure("irrational circle pair", 100, [](int i) {
+        GeoSolver<> s;
+        auto a = s.point(i, 0), b = s.point(i + 2, 0), p = s.point();
+        s.construct_circle_circle_point(p, a, 3, b, 3);
+        auto ys = s.query_value_candidates(s.y_expr(p));
+        if (!ys.feasibility_certified || !ys.solution_set_complete || ys.values.size() != 2)
+            throw std::runtime_error("uncertified intersections");
+        return ys.values[1] - ys.values[0];
+    });
+    measure("quartic isolation", 50, [](int i) {
+        int a = 2 + i % 7, b = a + 1;
+        auto roots = isolate_real_roots(UniPoly({a * b, 0, -a - b, 0, 1}));
+        return roots.at(3).midpoint() - roots.at(0).midpoint();
+    });
     measure("circle maximum", 100, [](int i) {
         GeoSolver<> s;
         auto center = s.point(i, 2), p = s.point();
