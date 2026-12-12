@@ -1,0 +1,53 @@
+"""Compare the current solver.hpp to a Git revision using the same benchmark."""
+import argparse
+import os
+from pathlib import Path
+import shlex
+from statistics import median
+import subprocess
+import tempfile
+
+
+def measure(exe):
+    rows = {}
+    for line in subprocess.check_output([exe], text=True).splitlines():
+        case, elapsed, checksum = line.split("  ")
+        rows[case] = (float(elapsed.split()[0]), checksum)
+    return rows
+
+
+def compare(base, mode, tmp):
+    root = Path(__file__).resolve().parents[1]
+    revision = subprocess.check_output(
+        ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
+    )
+    (tmp / "solver.hpp").write_bytes(revision)
+    compiler = shlex.split(os.environ.get("CXX", "g++"))
+    flags = shlex.split(os.environ.get("CPPFLAGS", ""))
+    flags += shlex.split(os.environ.get("CXXFLAGS", "-std=c++17 -O2"))
+    programs = [tmp / "before", tmp / "after"]
+    for exe, include in zip(programs, (tmp, root)):
+        subprocess.run(
+            [*compiler, "-I", include, *flags, f"-DGS_USE_CPP_INT={mode}",
+             root / "tests/benchmark.cpp", "-o", exe], check=True
+        )
+    samples = {}
+    checksums = {}
+    for trial in range(7):
+        for i in ((0, 1) if trial % 2 == 0 else (1, 0)):
+            for case, (time, checksum) in measure(programs[i]).items():
+                if checksums.setdefault(case, checksum) != checksum:
+                    raise ValueError(f"checksum mismatch for {case}")
+                samples.setdefault(case, ([], []))[i].append(time)
+    for case, pair in samples.items():
+        old, new = map(median, pair)
+        print(f"{case:26} {old:9.3f} -> {new:9.3f} us/case   {old/new:6.2f}x")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", help="Git revision with the original solver.hpp")
+    parser.add_argument("--mode", choices=("0", "1"), default="1", help="GS_USE_CPP_INT")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        compare(args.base, args.mode, Path(directory))

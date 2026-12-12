@@ -66,7 +66,9 @@ static void constraints() {
     b = s.point(3, 0);
     c = s.point(0, 4);
     auto area = s.polygon_area2_expr({a, b, c});
-    exact(s.query_value(area), 12);
+    auto fixed = s.query_value(area);
+    exact(fixed, 12);
+    assert(fixed.solution_set_complete && fixed.solution_count == 1 && fixed.local_dimension == 0);
     exact(s.query_value(s.dist2_expr(b, c)), 25);
     s.add_collinear(a, b, c);
     assert(s.query_value(area).status == SolveStatus::Infeasible);
@@ -110,6 +112,10 @@ static void constraints() {
     assert(close.solution_set_complete && close.values.size() == 2);
     assert(close.values[0].exact && close.values[1].exact);
     assert(close.values[0].x_exact == 0 && close.values[1].x_exact == delta);
+    auto close_x = s.query_value_candidates(s.x_expr(p));
+    assert(close_x.status == SolveStatus::MultipleValues && close_x.solution_set_complete);
+    assert(close_x.values == std::vector<Real>({0, delta.to_real()}));
+    assert(s.query_value(s.x_expr(p)).status == SolveStatus::MultipleValues);
 
     s.clear();
     p = s.point();
@@ -117,6 +123,88 @@ static void constraints() {
     s.add_y_range(p, 0, 2);
     auto opt = s.maximize_value(s.x_expr(p));
     assert(opt.optimality_certified && opt.attained && opt.value == 3);
+}
+
+static void circle_queries() {
+    GeoSolver<> s;
+    auto a = s.point(0, 0), b = s.point(6, 0), p = s.point();
+    s.construct_circle_circle_point(p, a, 25, b, 25);
+    s.add_inside_circle(p, a, 25);
+    auto y = s.y_expr(p);
+    auto both = s.query_value_candidates(y);
+    assert(both.status == SolveStatus::MultipleValues && both.solution_set_complete);
+    assert(both.feasibility_certified && both.values == std::vector<Real>({-4, 4}));
+    auto same = s.query_value_candidates(s.x_expr(p));
+    assert(same.status == SolveStatus::MultipleSolutionsSameValue && same.values.size() == 1);
+    assert(same.solution_set_complete && same.feasibility_certified && same.values.front() == 3);
+    s.add_left_of(p, a, b);
+    auto one = s.query_point(p);
+    assert(one.status == SolveStatus::ExactRational && one.value.exact && one.solution_count == 1);
+    assert(one.value.x_exact == 3 && one.value.y_exact == 4);
+    exact(s.query_value(y), 4);
+    s.add_right_of(p, a, b);
+    auto empty = s.query_value_candidates(y);
+    assert(empty.status == SolveStatus::Infeasible && empty.values.empty());
+    assert(empty.feasibility_certified && empty.solution_set_complete);
+
+    s.clear();
+    a = s.point(0, 0);
+    b = s.point(2, 0);
+    p = s.point();
+    s.construct_circle_circle_point(p, a, 3, b, 3);
+    auto irrational = s.query_value_candidates(s.y_expr(p));
+    assert(irrational.solution_set_complete && irrational.values.size() == 2);
+    assert(irrational.values[0] < 0 && irrational.values[1] > 0);
+    for (Real v : irrational.values) assert(std::abs(v * v - 2) < 1e-9L);
+
+    s.clear();
+    a = s.point(0, 0);
+    b = s.point(10, 0);
+    p = s.point();
+    s.construct_circle_circle_point(p, a, 25, b, 25);
+    auto tangent = s.query_value_candidates(s.y_expr(p));
+    assert(tangent.feasibility_certified && tangent.values == std::vector<Real>({0}));
+
+    s.clear();
+    a = s.point(0, 0);
+    p = s.point();
+    s.fix_y(p, 0);
+    s.add_on_circle(p, a, Rational(1, 9));
+    auto xs = s.query_value_candidates(s.x_expr(p));
+    assert(xs.values.size() == 2 && xs.solution_set_complete && xs.feasibility_certified);
+    assert(xs.error_bound > 0 && xs.error_bound < 1e-12L);
+    assert(std::abs(xs.values[0] + 1.L / 3) <= xs.error_bound);
+    assert(std::abs(xs.values[1] - 1.L / 3) <= xs.error_bound);
+}
+
+static void extrema() {
+    GeoSolver<> s;
+    auto center = s.point(7, -2), p = s.point();
+    s.add_on_circle(p, center, 25);
+    for (bool minimize : {false, true}) {
+        auto x = s.x_expr(p);
+        auto r = minimize ? s.minimize_value(x) : s.maximize_value(x);
+        assert(r.attained && r.feasibility_certified && r.optimality_certified);
+        assert(r.status == SolveStatus::ExactRational && r.value == (minimize ? 2 : 12));
+        assert(r.lower_bound == r.value && r.upper_bound == r.value);
+    }
+    // A rotated ellipse with a negative definite equation. In (u,v)=(x+y,y)
+    // coordinates the constraint is u^2+v^2=25 and the objective is 3u+4v.
+    s.clear();
+    p = s.point();
+    auto x = s.raw_x(p), y = s.raw_y(p), u = x + y;
+    auto q = s.raw_product(u, u) + s.raw_product(y, y);
+    q.constant = -25;
+    s.add_polynomial_equal_zero(q * Rational(-1));
+    auto obj = s.raw_value_expr(s.raw_linear(u * Rational(3) + y * Rational(4)));
+    auto lo = s.minimize_value(obj), hi = s.maximize_value(obj);
+    assert(lo.optimality_certified && hi.optimality_certified && lo.value == -25 && hi.value == 25);
+#if GS_USE_CPP_INT
+    auto r = s.maximize_value(s.x_expr(p));
+    Real expected = std::sqrt(50.L);
+    assert(r.optimality_certified && r.lower_bound <= expected && expected <= r.upper_bound);
+    assert(std::abs(r.value - expected) <= r.error_bound);
+#endif
 }
 
 static void coordinates() {
@@ -139,5 +227,7 @@ static void coordinates() {
 
 int main() {
     constraints();
+    circle_queries();
+    extrema();
     coordinates();
 }

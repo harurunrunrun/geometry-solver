@@ -31,7 +31,8 @@ int main() {
 
 - `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
 - `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
-- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
+- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（片側の解と両方の候補）、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
+- `python3 tests/compare.py 3b4c3ef` は指定したコミットと作業中のヘッダーを同じ入力で比較する。各版を交互に7回実行し、結果の合計が一致することを確認して、各回の中央値の中央値を表示する。固定幅整数版には `--mode 0` を付ける。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
@@ -385,6 +386,21 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `SolveResult<PointValue> query_point(PointId p) const;` | 点の座標を一つの分類結果として返す。 |
 | `SolutionSetResult<PointValue> query_point_candidates(PointId p) const;` | 点の座標候補を列挙する。 |
 | `SolveResult<bool> satisfiable() const;` | 全制約を同時に満たす配置が存在するか調べる。 |
+
+### 二円の交点を条件で選ぶ
+
+中心が (0, 0) と (6, 0)、半径がともに 5 の二円について、交点の y 座標を列挙してから、直線 AB の左側にある点に絞り込む。
+
+```cpp
+gs::GeoSolver<> s;
+auto a = s.point(0, 0), b = s.point(6, 0), p = s.point();
+s.construct_circle_circle_point(p, a, 25, b, 25);
+auto ys = s.query_value_candidates(s.y_expr(p)); // -4, 4
+s.add_left_of(p, a, b);
+auto upper = s.query_point(p); // (3, 4)
+```
+
+自由変数が一つに減り、残った二次方程式の根が有理数なら、各候補を元の制約に代入して厳密に検査する。値の重複も有理数のまま判定する。列挙結果を全解として使う前に `solution_set_complete` を、厳密な点座標を使う前に `value.exact` を確認する。
 
 ## 15. 値に関する証明
 
