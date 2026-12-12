@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <vector>
+#include <random>
 
 using namespace gs;
 
@@ -156,6 +157,12 @@ static void circle_queries() {
     assert(irrational.solution_set_complete && irrational.values.size() == 2);
     assert(irrational.values[0] < 0 && irrational.values[1] > 0);
     for (Real v : irrational.values) assert(std::abs(v * v - 2) < 1e-9L);
+    s.add_left_of(p, a, b);
+    auto upper = s.query_value(s.y_expr(p));
+    assert(upper.status == SolveStatus::CertifiedAlgebraic);
+    assert(upper.solution_count == 1 && upper.feasibility_certified && upper.solution_set_complete);
+    assert(upper.error_bound > 0 && upper.error_bound < 1e-8L);
+    assert(std::abs(upper.value - std::sqrt(2.L)) <= upper.error_bound);
 
     s.clear();
     a = s.point(0, 0);
@@ -225,7 +232,81 @@ static void coordinates() {
     assert(std::abs(tangent.first.x) < 1e-12L && std::abs(tangent.first.y - 1) < 1e-12L);
 }
 
+static void geometry_conditions() {
+    GeoSolver<> s;
+    auto a = s.point(1, 2), b = s.point(4, 6), c = s.point(), d = s.point();
+    s.add_square_ccw(a, b, c, d);
+    auto q = s.query_point(c);
+    assert(q.value.exact && q.feasibility_certified);
+    assert(q.value.x_exact == 0 && q.value.y_exact == 9);
+    exact(s.query_value(s.polygon_area2_expr({a, b, c, d})), 50);
+    auto vertices = s.query_point_candidates(d);
+    assert(vertices.solution_set_complete && vertices.values.size() == 1);
+    assert(vertices.values.front().exact && vertices.values.front().x_exact == -3);
+    int n = s.raw_polynomial_count();
+    try { s.polygon_area2_expr({a, b}); assert(false); }
+    catch (const std::invalid_argument&) {}
+    assert(s.raw_polynomial_count() == n);
+    s.clear();
+    a = s.point(0, 0);
+    b = s.point(2, 0);
+    c = s.point();
+    s.add_area2(a, b, c, -7);
+    s.add_dot(a, b, a, c, 3);
+    q = s.query_point(c);
+    assert(q.value.exact && q.feasibility_certified);
+    assert(q.value.x_exact == Rational(3, 2) && q.value.y_exact == Rational(-7, 2));
+    auto values = s.query_value_candidates(s.y_expr(c));
+    assert(values.solution_set_complete && values.values == std::vector<Real>{-3.5L});
+    s.add_left_of(c, a, b);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+    s.clear();
+    a = s.point(1, 1);
+    b = s.point(1, 1);
+    c = s.point();
+    d = s.point();
+    s.add_square_ccw(a, b, c, d);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+    for (int x : {0, 3, 5}) {
+        s.clear();
+        a = s.point(0, 0);
+        b = s.point(x, 0);
+        c = s.point();
+        s.add_tangent_point(c, b, a, 9);
+        auto t = s.query_point_candidates(c);
+        assert(t.feasibility_certified && t.solution_set_complete);
+        assert(t.values.size() == (x == 0 ? 0 : x == 3 ? 1 : 2));
+        for (auto v : t.values) {
+            assert(v.exact && v.x_exact == Rational(9, x));
+            assert(v.y_exact * v.y_exact + v.x_exact * v.x_exact == 9);
+        }
+    }
+}
+
+static void rectangles() {
+    using Box = std::array<long long, 4>;
+    auto lo = std::numeric_limits<long long>::min(), hi = std::numeric_limits<long long>::max();
+    std::vector<PointI> pts{{lo, hi}, {hi, lo}, {0, 0}, {0, 0}};
+    std::vector<Box> boxes{{lo, lo, hi, hi}, {lo, hi, lo, hi}, {0, 0, 0, 0}, {0, 1, 0, -1}};
+    assert(count_points_in_rectangles(pts, boxes) == std::vector<int>({4, 1, 2, 0}));
+    assert(count_points_in_rectangles({}, boxes) == std::vector<int>(4));
+    assert(count_points_in_rectangles(pts, {}).empty());
+    std::mt19937 rng(514);
+    auto draw = [&]() { return int(rng() % 41) - 20; };
+    for (int i = 0; i < 500; ++i) pts.push_back({draw(), draw()});
+    for (int i = 0; i < 2000; ++i) boxes.push_back({draw(), draw(), draw(), draw()});
+    auto counts = count_points_in_rectangles(pts, boxes);
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        auto [l, b, r, t] = boxes[i];
+        int expected = 0;
+        for (auto p : pts) expected += l <= p.x && p.x <= r && b <= p.y && p.y <= t;
+        assert(counts[i] == expected);
+    }
+}
+
 int main() {
+    geometry_conditions();
+    rectangles();
     constraints();
     circle_queries();
     extrema();

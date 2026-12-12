@@ -31,8 +31,9 @@ int main() {
 
 - `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
 - `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
-- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（片側の解と両方の候補）、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
-- `python3 tests/compare.py 3b4c3ef` は指定したコミットと作業中のヘッダーを同じ入力で比較する。各版を交互に7回実行し、結果の合計が一致することを確認して、各回の中央値の中央値を表示する。固定幅整数版には `--mode 0` を付ける。
+- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
+- `python3 tests/compare.py a65daf5` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
+- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は長方形内の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
@@ -262,6 +263,9 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `ConstraintId add_distance2(PointId a, PointId b, long long d2);` | 同上。整数版。 |
 | `ConstraintId add_same_distance(PointId a, PointId b, PointId c, PointId d);` | `\|AB\| = \|CD\|` を追加する。内部では二乗距離を比較する。 |
 | `ConstraintId add_on_line(PointId p, PointId a, PointId b);` | `P` を直線 `AB` 上に置く。 |
+| `ConstraintId add_dot(PointId a, PointId b, PointId c, PointId d, const Rational& v);` | ベクトル AB と CD の内積を v に固定する。 |
+| `ConstraintId add_area2(PointId a, PointId b, PointId c, const Rational& v);` | 三角形 ABC の符号付き面積の2倍を v に固定する。反時計回りが正。 |
+| `void add_square_ccw(PointId a, PointId b, PointId c, PointId d);` | ABCD をこの順で反時計回りの正方形とする。辺長は正。 |
 | `ConstraintId add_acute_angle(PointId a, PointId vertex, PointId c);` | 角 `A-vertex-C` を鋭角にする。 |
 | `ConstraintId add_obtuse_angle(PointId a, PointId vertex, PointId c);` | 角 `A-vertex-C` を鈍角にする。 |
 | `std::array<ConstraintId, 2> add_same_direction(PointId a, PointId b, PointId c, PointId d);` | `AB` と `CD` を同方向の平行ベクトルにする。零ベクトルは許さない。 |
@@ -305,6 +309,7 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `ConstraintId add_on_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円周上に置く。 |
 | `ConstraintId add_inside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の内部に置く。円周は含まない。 |
 | `ConstraintId add_outside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の外部に置く。円周は含まない。 |
+| `void add_tangent_point(PointId t, PointId p, PointId o, const Rational& r2);` | 中心 O、半径の二乗 r2 の円について、P からの接点 T を指定する。r2 は正。P が円の外、円上、内部の順に候補は2個、1個、0個。 |
 | `void add_line_circle_tangent_at(PointId t, PointId a, PointId b, PointId center, const Rational& radius_squared);` | `T` を直線 `AB` と円の接点にする。`A != B` も追加する。 |
 | `void add_circle_circle_tangent_at(PointId t, PointId center_a, const Rational& radius_squared_a, PointId center_b, const Rational& radius_squared_b);` | `T` を二円の共通接点にする。中心と接点を同一直線上に置く。 |
 | `ConstraintId add_power_equal(PointId p, PointId center, const Rational& radius_squared, const Rational& power);` | 点 `P` の円に対する冪を `power` に固定する。 |
@@ -386,6 +391,20 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `SolveResult<PointValue> query_point(PointId p) const;` | 点の座標を一つの分類結果として返す。 |
 | `SolutionSetResult<PointValue> query_point_candidates(PointId p) const;` | 点の座標候補を列挙する。 |
 | `SolveResult<bool> satisfiable() const;` | 全制約を同時に満たす配置が存在するか調べる。 |
+
+### 接点を条件で選ぶ
+
+外部の点から引いた接線のうち、中心から外部の点へ向かう直線の左側にある接点を求める。接点の座標が有理数で厳密に得られた場合は `x_exact` と `y_exact` を使える。
+
+```cpp
+gs::GeoSolver<> s;
+auto o = s.point(0, 0), p = s.point(5, 0), t = s.point();
+s.add_tangent_point(t, p, o, 9);
+s.add_left_of(t, o, p);
+auto q = s.query_point(t);
+if (q.feasibility_certified && q.value.exact)
+    std::cout << q.value.x_exact << " " << q.value.y_exact << '\n'; // 9/5 12/5
+```
 
 ### 二円の交点を条件で選ぶ
 
@@ -670,6 +689,7 @@ Real distance_between_convex_polygons(
 | `minimum_enclosing_circle(points, eps)` | 最小包含円を求める。 |
 | `KdTree2D(points)` | KD木を構築する。 |
 | `KdTree2D::reset(points)` | 点集合を入れ替えて再構築する。 |
+| `count_points_in_rectangles(points, boxes)` | `vector<PointI>` と `vector<array<long long,4>>` を渡すと各閉矩形の点数を入力順に `vector<int>` で返す。矩形は `{xmin, ymin, xmax, ymax}`。上下限が逆なら0、重複点は別々に数える。点数 N、矩形数 Q として、走査線と Fenwick 木で時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `KdTree2D::range_search(sx, tx, sy, ty)` | 閉矩形内にある点の元の添字を昇順で返す。 |
 | `count_manhattan_segment_intersections(segments)` | 軸平行線分の水平・垂直交差数を走査線で数える。 |
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
@@ -947,7 +967,7 @@ Real maximum_nonvisible_observer_height(
 ### `GS_ROOT_REFINE_STEPS`
 
 - 既定値：`12`
-- 通常の実根分離区間を追加で細分する回数。
+- 通常の実根分離区間を追加で細分する回数。Sturm 列で異なる実根が区間内に1個だけあることを確認した後は、重複因子を除いた多項式の符号を整数演算で判定して区間を狭める。分割点が根に一致した場合は別の有理数を選ぶ。
 - 大きくすると近似誤差は小さくなるが、有理数の分子・分母と実行時間が増える。
 
 ### `GS_OPTIMIZATION_ROOT_REFINE_STEPS`
