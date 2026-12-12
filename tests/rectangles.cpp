@@ -9,7 +9,7 @@
 using namespace gs;
 
 template<class F>
-auto run(const char* name, F solve) {
+auto run(const char* name, int n, F solve) {
     std::vector<double> times;
     std::vector<int> result;
     for (int i = 0; i < 5; ++i) {
@@ -21,12 +21,19 @@ auto run(const char* name, F solve) {
         result = std::move(counts);
     }
     std::sort(times.begin(), times.end());
-    std::cout << name << " N=Q=" << result.size() << "  " << times[2] << " ms  sum="
+    std::cout << name << " N=" << n << "  " << times[2] << " ms  sum="
               << std::accumulate(result.begin(), result.end(), 0LL) << '\n';
     return result;
 }
 
 int main() {
+    const std::vector<PointR> same(200000, {1, 2});
+    auto ids = run("duplicate closest pair", 200000, [&] {
+        auto v = closest_pair(same);
+        if (v.distance != 0) throw std::runtime_error("expected duplicate points");
+        return std::vector<int>{v.first, v.second};
+    });
+    if (ids != std::vector<int>{0, 1}) return 1;
     for (int n : {5000, 200000}) {
         std::mt19937 rng(412);
         auto draw = [&]() { return int(rng() % 100000); };
@@ -39,7 +46,16 @@ int main() {
             if (t < b) std::swap(b, t);
             boxes.push_back({l, b, r, t});
         }
-        auto fast = run("sweep", [&] { return count_points_in_rectangles(p, boxes); });
+        std::vector<std::array<long long, 3>> balls;
+        for (int i = 0; i < n; ++i) balls.push_back({draw(), draw(), draw() / 2});
+        auto diamonds = run("Manhattan", n, [&] { return count_points_in_manhattan_balls(p, balls); });
+        for (int i = 0; i < n; i += n == 5000 ? 1 : 1999) {
+            auto [x, y, r] = balls[i];
+            int ans = 0;
+            for (auto a : p) ans += std::abs(x - a.x) + std::abs(y - a.y) <= r;
+            if (diamonds.at(i) != ans) return 1;
+        }
+        auto fast = run("sweep", n, [&] { return count_points_in_rectangles(p, boxes); });
         auto count = [&](int i) {
             auto [l, b, r, t] = boxes[i];
             int ans = 0;
@@ -47,7 +63,7 @@ int main() {
             return ans;
         };
         if (n == 5000) {
-            auto simple = run("scan", [&] {
+            auto simple = run("scan", n, [&] {
                 std::vector<int> v(n);
                 for (int i = 0; i < n; ++i) v[i] = count(i);
                 return v;

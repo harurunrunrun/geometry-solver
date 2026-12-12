@@ -32,8 +32,9 @@ int main() {
 - `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
 - `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
 - `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
-- `python3 tests/compare.py a65daf5` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
-- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は長方形内の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
+- `python3 tests/compare.py 789e05b` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
+- `python3 tests/compare.py 789e05b --spatial` は同じ手順で、重複座標、乱数点列、格子点の最近点対と長方形集計を比較する。入力生成は計測に含めない。
+- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形とマンハッタン距離の範囲内にある点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
@@ -297,10 +298,29 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `ConstraintId add_y_range(PointId p, const Rational& lower, const Rational& upper);` | `lower <= P.y <= upper` を追加する。 |
 | `ConstraintId add_x_range(PointId p, long long lower, long long upper);` | x座標範囲の整数版。 |
 | `ConstraintId add_y_range(PointId p, long long lower, long long upper);` | y座標範囲の整数版。 |
+| `void add_manhattan_distance_le(PointId a, PointId b, const Rational& r);` | 2点の x 差と y 差の絶対値の和を r 以下にする。 |
+| `void add_chebyshev_distance_le(PointId a, PointId b, const Rational& r);` | 2点の x 差と y 差の絶対値の大きい方を r 以下にする。 |
 | `void add_inside_ccw_triangle(PointId p, PointId a, PointId b, PointId c);` | 反時計回りの三角形 `ABC` の内部に `P` を置く。境界は含まない。 |
 | `void add_inside_or_boundary_ccw_triangle(PointId p, PointId a, PointId b, PointId c);` | 反時計回りの三角形 `ABC` の内部または境界に `P` を置く。 |
 | `void add_inside_convex_polygon_ccw(PointId p, const std::vector<PointId>& polygon);` | 反時計回りの凸多角形の内部に `P` を置く。境界は含まない。 |
 | `void add_inside_or_boundary_convex_polygon_ccw(PointId p, const std::vector<PointId>& polygon);` | 反時計回りの凸多角形の内部または境界に `P` を置く。 |
+
+### 距離の上限から位置を求める
+
+どちらの制約も半径 r をそのまま指定する。1回の呼び出しで線形不等式を4本追加する。次の例では、原点からのマンハッタン距離が 3/2 以下、チェビシェフ距離が 1 以下で、y 座標が −1 の点のうち、最も右にある点の x 座標を求める。
+
+```cpp
+gs::GeoSolver<> s;
+auto o = s.point(0, 0), p = s.point();
+s.add_manhattan_distance_le(o, p, gs::Rational(3, 2));
+s.add_chebyshev_distance_le(o, p, 1);
+s.fix_y(p, -1);
+auto result = s.maximize_value(s.x_expr(p));
+if (result.optimality_certified && result.attained)
+    std::cout << result.value << '\n'; // 0.5
+```
+
+この例の座標は有理数を許す。多数の既知の整数点を対象とする集計には、17.4 節の一括処理を使う。
 
 ## 9. 円と円の冪
 
@@ -690,10 +710,11 @@ Real distance_between_convex_polygons(
 | `KdTree2D(points)` | KD木を構築する。 |
 | `KdTree2D::reset(points)` | 点集合を入れ替えて再構築する。 |
 | `count_points_in_rectangles(points, boxes)` | `vector<PointI>` と `vector<array<long long,4>>` を渡すと各閉矩形の点数を入力順に `vector<int>` で返す。矩形は `{xmin, ymin, xmax, ymax}`。上下限が逆なら0、重複点は別々に数える。点数 N、矩形数 Q として、走査線と Fenwick 木で時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
+| `count_points_in_manhattan_balls(points, queries)` | `vector<PointI>` と `vector<array<long long,3>>` を受け取り、各 `{x, y, r}` について中心 (x, y) からのマンハッタン距離が r 以下の点数を入力順に返す。重複点を含み、負の半径なら0。座標を `__int128` で (x+y, x−y) に変換して閉矩形に帰着する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `KdTree2D::range_search(sx, tx, sy, ty)` | 閉矩形内にある点の元の添字を昇順で返す。 |
 | `count_manhattan_segment_intersections(segments)` | 軸平行線分の水平・垂直交差数を走査線で数える。 |
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
-| `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。 |
+| `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。同距離なら添字の組が辞書順最小のものを返す。同一座標の点が複数組ある場合も同様。 |
 | `count_castle_quadruples(points)` | 各点を内部に含む4点組の総数を数える。一般位置を想定する。 |
 | `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |

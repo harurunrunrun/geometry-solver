@@ -304,7 +304,97 @@ static void rectangles() {
     }
 }
 
+static void distance_bounds() {
+    for (bool manhattan : {false, true}) {
+        GeoSolver<> s;
+        auto a = s.point(1, 2), b = s.point(), c = s.point(2, 3);
+        if (manhattan) s.add_manhattan_distance_le(a, b, 4);
+        else s.add_chebyshev_distance_le(a, b, 4);
+        auto obj = s.dot_expr(a, b, a, c);
+        auto hi = s.maximize_value(obj), lo = s.minimize_value(obj);
+        assert(hi.status == SolveStatus::ExactRational && hi.optimality_certified && hi.attained);
+        assert(lo.status == SolveStatus::ExactRational && lo.optimality_certified && lo.attained);
+        assert(hi.value == (manhattan ? 4 : 8) && lo.value == -hi.value);
+        s.fix_y(b, 4);
+        auto x = s.maximize_value(s.x_expr(b));
+        assert(x.optimality_certified && x.attained && x.value == (manhattan ? 3 : 5));
+        s.fix_x(b, 5);
+        auto sat = s.satisfiable();
+        assert(sat.feasibility_certified && sat.value == !manhattan);
+    }
+    GeoSolver<> s;
+    auto a = s.point(0, 0), b = s.point();
+    s.add_manhattan_distance_le(a, b, Rational(3, 2));
+    s.add_chebyshev_distance_le(a, b, 1);
+    s.fix_y(b, -1);
+    auto hi = s.maximize_value(s.x_expr(b));
+    assert(hi.value == 0.5L && hi.attained && hi.optimality_certified);
+    s.add_manhattan_distance_le(a, b, 0);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+
+    std::vector<PointR> square{{0, 0}, {2, 0}, {2, 2}, {0, 2}};
+    assert(point_polygon_distance(square, {1, 1}) == 0);
+    assert(point_polygon_distance(square, {1, 3}) == 1);
+}
+
+static void nearest_pairs() {
+    auto check = [](const std::vector<PointR>& p) {
+        ClosestPairResultR best;
+        for (int i = 0; i < int(p.size()); ++i)
+            for (int j = i + 1; j < int(p.size()); ++j) {
+                Real d = distance(p[i], p[j]);
+                if (d < best.distance) best = {i, j, d};
+            }
+        auto v = closest_pair(p);
+        assert(v.first == best.first && v.second == best.second && v.distance == best.distance);
+        assert(closest_pair_distance(p) == best.distance);
+    };
+    check({});
+    check({{0, 0}});
+    check({{3, 3}, {0, 0}, {0, 0}, {3, 3}, {3, 3}});
+    std::mt19937 rng(104);
+    for (int i = 0; i < 1000; ++i) {
+        int n = 2 + rng() % 80;
+        std::vector<PointR> p;
+        for (int j = 0; j < n; ++j) {
+            if (i % 3 == 0) p.push_back({Real(j % 5), Real(j / 5)});
+            if (i % 3 == 1) p.push_back({Real(rng() % 17), Real(rng() % 17)});
+            if (i % 3 == 2) p.push_back({rng() / 17.L, rng() / 7.L});
+        }
+        std::shuffle(p.begin(), p.end(), rng);
+        check(p);
+    }
+}
+
+static void diamonds() {
+    using Ball = std::array<long long, 3>;
+    auto lo = std::numeric_limits<long long>::min(), hi = std::numeric_limits<long long>::max();
+    std::vector<PointI> pts{{lo, hi}, {lo, lo}, {hi, hi}, {hi, lo}, {1, 1}, {1, 1}};
+    std::vector<Ball> queries{{lo, hi, 0}, {lo, lo, hi}, {hi, hi, hi}, {1, 1, 0},
+                              {0, 0, 2}, {1, 1, -1}, {lo, hi, lo}};
+    assert(count_points_in_manhattan_balls({}, queries) == std::vector<int>(queries.size()));
+    assert(count_points_in_manhattan_balls(pts, {}).empty());
+    std::mt19937 rng(131);
+    auto draw = [&] { return int(rng() % 61) - 30; };
+    for (int i = 0; i < 500; ++i) pts.push_back({draw(), draw()});
+    for (int i = 0; i < 2000; ++i) queries.push_back({draw(), draw(), draw() + 25});
+    auto counts = count_points_in_manhattan_balls(pts, queries);
+    assert(counts.size() == queries.size());
+    for (size_t i = 0; i < queries.size(); ++i) {
+        auto [x, y, r] = queries[i];
+        int expected = 0;
+        for (auto a : pts) {
+            __int128 u = __int128(x) - a.x, v = __int128(y) - a.y;
+            expected += (u < 0 ? -u : u) + (v < 0 ? -v : v) <= r;
+        }
+        assert(counts[i] == expected);
+    }
+}
+
 int main() {
+    distance_bounds();
+    nearest_pairs();
+    diamonds();
     geometry_conditions();
     rectangles();
     constraints();
