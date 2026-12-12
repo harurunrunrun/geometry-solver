@@ -19,10 +19,21 @@ int main() {
     solver.add_perpendicular(A, B, A, C);
 
     auto result = solver.query_value(solver.dist2_expr(B, C));
+    if (result.status != gs::SolveStatus::ExactRational || !result.feasibility_certified) return 1;
     std::cout << result.value << '\n'; // 169
 }
 ```
 
+
+### 提出と動作確認
+
+提出時は `#include "solver.hpp"` の行をヘッダーの内容で置き換える。ヘッダー単体の上限は [AtCoder の通常のコード長制限](https://atcoder.jp/contests/abc389/editorial/11984) の半分にあたる 256 KiB（262,144 バイト）。テストとベンチマークは提出に含めない。
+
+- `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
+- `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
+- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
+
+点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
 ## 2. 記法と規約
 
@@ -562,7 +573,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `convex_layers_count(points)` | 凸包を外側から取り除いた層数を返す。境界上の点は同じ層として除く。 |
 | `convex_polygons_disjoint(a, b, allow_touch, eps)` | 二つの凸多角形の内部が分離しているか返す。`allow_touch=true` なら境界接触を許す。 |
 | `maximum_triangle_area2(points)` | 点集合から選ぶ三角形の最大面積の2倍を `__int128` で返す。 |
-| `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。 |
+| `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h とすると、計算量は O(n log n + h²)。 |
 
 #### 動的凸包
 
