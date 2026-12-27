@@ -108,7 +108,48 @@ static void diameters() {
     }
 }
 
+static void extremeMoments() {
+    constexpr int e=std::numeric_limits<Real>::max_exponent;
+    auto power=[](int k){return std::ldexp(1.L,k);};
+    auto checkScale=[&](int ex,int ey){
+        Real x=power(ex),y=power(ey);
+        Points p{{0,0},{4*x,0},{2*x,3*y},{0,3*y},{0,0}};
+        for (int sign : {1,-1}) {
+            auto c=polygon_centroid(p);
+            close(c.x/x,14.L/9);
+            close(c.y/y,4.L/3);
+            if (std::abs(ex+ey)<e-8) {
+                close(std::ldexp(polygon_area2(p),-ex-ey),sign*18.L);
+                close(std::ldexp(polygon_area(p),-ex-ey),9.L);
+            }
+            std::reverse(p.begin(),p.end());
+        }
+    };
+    // Products of two or three coordinates can exceed the exponent range.
+    for(int k:{2*e/5,-2*e/5,3*e/4,-3*e/4})checkScale(k,k);
+    checkScale(-4*e/5,e/2);
+    checkScale(e/2,-4*e/5);
+    checkScale(4*e/5,-e/2);
+    // The area fits, although twice the area does not.
+    Real h=power(e/2);
+    Points right{{0,0},{h,0},{0,h}};
+    close(polygon_area(right)/h/h,.5L);
+    std::reverse(right.begin(),right.end());
+    close(polygon_area(right)/h/h,.5L);
+    // The two products in the determinant overflow before subtraction.
+    Points line{{0,0},{h,h},{2*h,2*h},{3*h,3*h}};
+    assert(polygon_area2(line)==0 && polygon_area(line)==0);
+    auto mean=polygon_centroid(line);
+    close(mean.x/h,1.5L);
+    close(mean.y/h,1.5L);
+    Real u=std::numeric_limits<Real>::max()/4;
+    Points far{{-2*u,0},{2*u,0},{0,1}};
+    close(polygon_area(far)/u,2.L);
+    close(polygon_centroid(far).y,1.L/3);
+}
+
 static void moments() {
+    extremeMoments();
     auto empty=polygon_centroid({});
     assert(!empty.x && !empty.y && polygon_area2({})==0);
     for (Real offset : {0.L,1e15L}) {

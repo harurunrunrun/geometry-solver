@@ -1819,14 +1819,46 @@ namespace detail{inline PtR anchor(const Vec<PtR>&p){
   auto o=&p[0];Real d=fabs(o->x)+fabs(o->y);
   if(d)for(auto&q:p){Real t=fabs(q.x)+fabs(q.y);if(t<d){d=t;o=&q;}}
   return *o;
-}}
-inline Real polygon_area2(const Vec<PtR>&p){
-  if(p.size()<3)return 0;
-  Real s=0;auto o=detail::anchor(p),u=p.back()-o;
-  for(auto&q:p){auto v=q-o;s+=cross(u,v);u=v;}
-  return s;
 }
-inline Real polygon_area(const Vec<PtR>&p){return fabs(polygon_area2(p))/2;}
+template<int mode>auto moment(const Vec<PtR>&p){
+  PtR o=anchor(p),c;
+  auto sum=[&](auto f){
+	Real a=0;auto u=f(p.back());c={};
+	for(auto&q:p){
+	  auto v=f(q);Real z=cross(u,v);
+	  if(mode!=2)a+=z;
+	  else if(z){
+		c.x+=(u.x+v.x)*z;
+		a+=z;
+		c.y+=(u.y+v.y)*z;
+	  }
+	  u=v;
+	}
+	return a;
+  };
+  Real a=sum([&](PtR q){return q-o;});
+  if constexpr(mode<2){
+	if(isfinite(a))return mode?fabs(a)/2:a;
+  }else if(std::isnormal(a)&&fabs(a)<RLim::max()/4&&std::isnormal(c.x)&&std::isnormal(c.y))return o+c/(3*a);
+  // Retry with independent binary scales for each axis.
+  PtR m{},t{};
+  for(auto q:p){m.x=max(m.x,fabs(q.x));m.y=max(m.y,fabs(q.y));if(mode==2)t=t+(q-o);}
+  int x,y;std::frexp(isfinite(m.x)?m.x:0,&x);std::frexp(isfinite(m.y)?m.y:0,&y);
+  if constexpr(mode==2)if(std::abs(x)+std::abs(y)<256){
+	return o+(a?c/(3*a):t/Real(p.size()));
+  }
+  auto scale=[](PtR q,int x,int y){return PtR{std::ldexp(q.x,x),std::ldexp(q.y,y)};};
+  o=scale(o,-x,-y);
+  auto f=[&](PtR q){return scale(q,-x,-y)-o;};
+  a=sum(f);
+  if constexpr(mode<2)return std::ldexp(mode?fabs(a):a,x+y-mode);
+  else{
+	if(!a){c={};for(auto q:p)c=c+f(q);}
+	return scale(o+c/(a?3*a:Real(p.size())),x,y);
+  }
+}}
+inline Real polygon_area2(const Vec<PtR>&p){return p.size()<3?0:detail::moment<0>(p);}
+inline Real polygon_area(const Vec<PtR>&p){return p.size()<3?0:detail::moment<1>(p);}
 inline bool is_convex_polygon(const Vec<PtR>&p,Real eps=1e-12L){if(p.size()<3)return false;int sg=0;for(size_t i=0;i<p.size();++i){Real c=cross(p[(i+1)%p.size()]-p[i],p[(i+2)%p.size()]-p[(i+1)%p.size()]);if(fabs(c)<=eps)continue;int q=c>0?1:-1;
 if(sg&&sg!=q)return false;sg=q;}return sg!=0;}
 inline Loc point_in_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){
@@ -2539,14 +2571,7 @@ Real area()const{return width()*height();}};
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<PtR>&p){BoundingBoxR b;for(const auto&q:p)b.add(q);return b;}
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<SegmentR>&s,const Vec<CircleR>&c={}){BoundingBoxR b;for(const auto&z:s){b.add(z.a);b.add(z.b);}for(const auto&z:c)b.add(z);return b;}
 
-inline PtR polygon_centroid(const Vec<PtR>&p){
-  if(p.empty())return{};
-  Real a=0;PtR o=detail::anchor(p),u=p.back()-o,c{};
-  for(auto&q:p){auto v=q-o;Real z=cross(u,v);c.x+=(u.x+v.x)*z;a+=z;c.y+=(u.y+v.y)*z;u=v;}
-  if(a)return o+c/(3*a);
-  c={};for(auto q:p)c=c+(q-o);
-  return o+c/Real(p.size());
-}
+inline PtR polygon_centroid(const Vec<PtR>&p){return p.empty()?PtR{}:detail::moment<2>(p);}
 
 struct OrientedRectangleR{Arr<PtR,4>corners{};Real area{0},width{0},height{0},angle{0};};
 namespace detail{
@@ -3008,10 +3033,10 @@ template<int mode>Real heron(Real a,Real b,Real c){
   if(mode==1)return c*(s/p);
   return (b/2)/s;
 }
-template<int mode>Real triangle(Real a,Real b,Real c){
+template<int mode>inline Real triangle(Real a,Real b,Real c){
   // Use direct Heron only for well-separated factors.
   Real h=a/4+b/4+c/4;
-  if(h>1e-60L&&h<1e60L&&a<h*1.875L&&b<h*1.875L&&c<h*1.875L){
+  if(__builtin_expect(h>1e-60L&&h<1e60L&&a<h*1.875L&&b<h*1.875L&&c<h*1.875L,1)){
 	h*=2;
 	Real z=sqrt(h*(h-a)*(h-b)*(h-c));
 	if(mode==0)return z;

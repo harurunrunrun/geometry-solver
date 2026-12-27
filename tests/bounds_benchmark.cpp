@@ -31,11 +31,18 @@ int main() {
         std::rotate(t.begin(),t.begin()+i%3,t.end());
         sides.push_back(t);
     }
-    measure("triangle areas 4k", [&] {
-        Real sum=0;
-        for(auto [a,b,c]:sides)sum+=triangle_area_from_sides(a,b,c);
-        return sum;
-    });
+    auto triangles=[&](const std::string& label){
+        measure(label, [&] {
+            Real sum=0;
+            for(auto [a,b,c]:sides)sum+=triangle_area_from_sides(a,b,c);
+            return sum;
+        });
+    };
+    triangles("triangle areas 4k");
+    for(size_t i=0;i<sides.size();i+=4)sides[i]={1e24L,1e24L,1};
+    triangles("mixed triangle areas 4k");
+    for(auto& t:sides)t={1e24L,1e24L,1};
+    triangles("thin triangle areas 4k");
     auto bounds = [&](std::string name) {
         measure("width " + name, [&] { return convex_polygon_minimum_width(points); });
         measure("area " + name, [&] { return minimum_area_bounding_rectangle(points).area; });
@@ -47,6 +54,9 @@ int main() {
     for (auto& q : points) q=q+PointR{10000,10000};
     measure("moved area 1k", [&] { return polygon_area2(points); });
     measure("moved centroid 1k", [&] { auto c=polygon_centroid(points); return c.x+c.y; });
+    points.clear();
+    for (int i=0; i<1000; ++i) points.push_back({Real(i),Real(2*i)});
+    measure("collinear centroid 1k", [&] { auto c=polygon_centroid(points); return c.x+c.y; });
     points.clear();
     for (int i=0; i<1600; ++i) {
         Real t = i*std::acos(-1.L)/800;

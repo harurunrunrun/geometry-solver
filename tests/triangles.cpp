@@ -58,6 +58,11 @@ static void sideLengths(){
     Real k=std::ldexp(1.L,std::numeric_limits<Real>::max_exponent*2/5);
     for(Real s:{1.L,k,1/k})verify(3*s,4*s,5*s,6*s*s,s,2.5L*s);
     verify(1e24L,1e24L,1,5e23L,.5L,5e23L);
+    // Straddle the fast path's longest-side cutoff at 15/16 of the semiperimeter.
+    for(Real side:{std::nextafter(15.L,0.L),15.L,std::nextafter(15.L,16.L)}){
+        Real area=side/4*std::sqrt((17-side)*(17+side));
+        verify(side,8.5L,8.5L,area,2*area/(side+17),side*8.5L*8.5L/(4*area));
+    }
     Real a=std::nextafter(2.L,1.L),area=a/4*std::sqrt((2-a)*(2+a));
     verify(a,1,1,area,2*area/(2+a),a/(4*area));
     for(Real x:{-1.L,0.L,2.L,3.L}){

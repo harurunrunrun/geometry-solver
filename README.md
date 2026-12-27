@@ -625,7 +625,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | API | 内容 |
 |---|---|
 | `polygon_area2(polygon)` | 実数多角形の符号付き面積の2倍。原点からのマンハッタン距離が最小の頂点を基準に外積を計算し、大きな平行移動による桁落ちを抑える。 |
-| `polygon_area(polygon)` | 実数多角形の面積。 |
+| `polygon_area(polygon)` | 実数多角形の面積。二倍面積が実数型の上限を超える場合にも対応する。 |
 | `is_convex_polygon(polygon, eps)` | 多角形が凸か判定する。実数版と整数版がある。 |
 | `point_in_polygon(polygon, point, eps)` | 一般多角形に対する点の位置。実数版と整数版がある。 |
 | `point_in_convex_polygon(polygon, point, eps)` | 凸多角形に対する点の位置。整数版・実数版とも時計回りと反時計回りの両方に対応する。 |
@@ -679,6 +679,8 @@ auto [high, low] = gs::diameter2_exact({{3,4}, {0,0}, {2,2}});
 整数版の `point_in_polygon` は単純多角形を対象とし、時計回りでも反時計回りでも使える。水平な半直線を横切る辺の向きを調べ、境界を含めて `O(N)` で判定する。
 
 整数版の `point_in_convex_polygon` は、時計回り・反時計回りのどちらでも凸多角形の頂点を周回順に渡せる。辺の途中の点から始めてもよい。先頭と同じ座標が先頭側・末尾側で連続して重複する回数を K とすると、面積が正の図形では `O(K + log N)`。空なら `Outside`、全点が同じか一直線上にある場合は `O(N)` で点または両端を含む線分上を `Boundary`、それ以外を `Outside` と判定する。
+
+`polygon_area2` と `polygon_area` は二倍面積の計算結果が非有限のとき、座標の尺度を変えて再計算する。`polygon_centroid` は面積や一次モーメントが極端に小さい場合にも再計算できる。例えば台形 (0,0), (4,0), (2,3), (0,3) を全体に拡大して面積が表現範囲を超えても、重心の座標は計算できる場合がある。いずれも浮動小数点演算であり、入力で失われた桁や任意の桁落ちを復元する保証はない。
 
 実数版の `point_in_convex_polygon` も先頭の頂点を末尾に重ねた入力に対応する。通常は `O(K + log N)` で判定し、始点が辺の途中にある場合や始点から出る辺の延長上など、二分探索だけで位置が確定しない場合は `O(N)` の実数版 `point_in_polygon` を使う。点や線分だけの入力も同様に扱う。実数版は浮動小数点で計算し、境界付近の判定は座標の尺度と `eps` に依存する。
 
@@ -1070,7 +1072,7 @@ struct PolarDirectionCounterI {
 | `BoundingBoxR::area()` | 面積を返す。 |
 | `axis_aligned_bounding_box(points)` | 点集合の軸平行外接矩形を返す。 |
 | `axis_aligned_bounding_box(segments, circles)` | 線分群と円群の軸平行外接矩形を返す。 |
-| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。実数版の `polygon_area2` と同じ基準で計算し、二倍面積の計算値が0の場合だけ頂点の算術平均を返す。空なら原点を返す。 |
+| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。実数版の `polygon_area2` と同じ基準で計算する。極端な縮尺では各軸を個別に2のべき乗で拡大・縮小し、再計算する。最終的な二倍面積の計算値が0なら頂点の算術平均を、空なら原点を返す。 |
 | `OrientedRectangleR` | 回転外接矩形。`corners`, `area`, `width`, `height`, `angle` を持つ。 |
 | `convex_polygon_minimum_width(points)` | 点集合の凸包に対する最小幅を返す。 |
 | `minimum_area_bounding_rectangle(points)` | 点集合を含む最小面積の回転長方形を返す。 |
