@@ -1,0 +1,53 @@
+#include "solver.hpp"
+#include <chrono>
+#include <iomanip>
+#include <random>
+
+using namespace gs;
+
+template<class F>
+void measure(std::string label, F run) {
+    std::vector<double> samples;
+    Real check = 0;
+    for (int i = 0; i < 5; ++i) {
+        auto start = std::chrono::steady_clock::now();
+        Real result = run();
+        auto elapsed = std::chrono::steady_clock::now() - start;
+        if (i && check != result) throw std::runtime_error("unstable result");
+        samples.push_back(std::chrono::duration<double, std::micro>(elapsed).count());
+        check = result;
+    }
+    std::sort(samples.begin(), samples.end());
+    std::cout << label << "  " << std::fixed << std::setprecision(3) << samples[2]
+              << " us/case  checksum=" << std::scientific << std::setprecision(11) << check << '\n';
+}
+
+int main() {
+    std::mt19937 gen(1093);
+    std::vector<PointR> points;
+    auto bounds = [&](std::string name) {
+        measure("width " + name, [&] { return convex_polygon_minimum_width(points); });
+        measure("area " + name, [&] { return minimum_area_bounding_rectangle(points).area; });
+    };
+    for (int i=0; i<1000; ++i) points.push_back({Real(i),Real(i*i)});
+    bounds("parabola 1k");
+    points.clear();
+    for (int i=0; i<1600; ++i) {
+        Real t = i*std::acos(-1.L)/800;
+        points.push_back({500*std::cos(t), 200*std::sin(t)});
+    }
+    bounds("ellipse 1600");
+    points.clear();
+    for (int i=0; i<20000; ++i) points.push_back({Real(gen()), Real(gen())});
+    bounds("random 20k");
+
+    std::vector<BoundingBoxR> boxes;
+    for (int i=0; i<10000; ++i) {
+        Real x=gen()%100000, y=gen()%100000;
+        boxes.push_back({x,y,x+1+gen()%1500,y+1+gen()%1500,false});
+    }
+    measure("rectangle union 10k", [&] {
+        auto r=axis_aligned_rectangle_union_measure(boxes);
+        return r.area+r.perimeter*1e5L;
+    });
+}

@@ -1,6 +1,6 @@
 CXXFLAGS ?= -std=c++17 -O2
 BUILD := workspace/tests
-TESTS := test arithmetic quadrilateral lattice ranges triangles extrema
+TESTS := test arithmetic quadrilateral lattice ranges triangles extrema bounds
 BINS := $(foreach mode,0 1,$(addprefix $(BUILD)/$(mode)/,$(TESTS)))
 
 .PHONY: test size benchmark

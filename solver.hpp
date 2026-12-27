@@ -2087,13 +2087,44 @@ inline PtR polygon_centroid(const Vec<PtR>&p){if(p.empty())return{};Real a=0,cx=
 if(fabs(a)<=1e-24L){PtR c{};for(auto q:p)c=c+q;return c/Real(p.size());}return{cx/(3*a),cy/(3*a)};}
 
 struct OrientedRectangleR{Arr<PtR,4>corners{};Real area{0},width{0},height{0},angle{0};};
-inline Real convex_polygon_minimum_width(const Vec<PtR>&input){auto p=convex_hull(input,false);int n=(int)p.size();if(n<3)return 0;Real ans=Lim<Real>::infinity();for(int i=0;i<n;++i){PtR e=p[(i+1)%n]-p[i];Real l=length(e);if(l==0)continue;
-Real lo=Lim<Real>::infinity(),hi=-lo;for(auto q:p){Real z=cross(e,q-p[i])/l;lo=std::min(lo,z);hi=std::max(hi,z);}ans=std::min(ans,hi-lo);}return ans;}
-inline OrientedRectangleR minimum_area_bounding_rectangle(const Vec<PtR>&input){auto p=convex_hull(input,false);OrientedRectangleR best;if(p.empty())return best;if(p.size()==1){best.corners.fill(p[0]);return best;}
-best.area=Lim<Real>::infinity();for(size_t i=0;i<p.size();++i){PtR e=p[(i+1)%p.size()]-p[i];Real l=length(e);if(l==0)continue;PtR u=e/l,v{-u.y,u.x};Real u0=Lim<Real>::infinity(),u1=-u0,v0=u0,v1=-u0;for(auto q:p){Real a=dot(q,u),b=dot(q,v);
-u0=std::min(u0,a);u1=std::max(u1,a);v0=std::min(v0,b);v1=std::max(v1,b);}Real w=u1-u0,h=v1-v0,A=w*h;if(A<best.area){best.area=A;best.width=w;best.height=h;best.angle=std::atan2(u.y,u.x);best.corners={u*u0+v*v0,u*u1+v*v0,u*u1+v*v1,u*u0+v*v1};}}
-if(!std::isfinite(best.area))best.area=0;return best;}
-
+namespace detail{
+template<int mode>OrientedRectangleR calipers(const Vec<PtR>&in){
+  auto p=convex_hull(in,false,0);
+  size_t n=p.size();
+  OrientedRectangleR b;
+  if(n<2){if(n)b.corners.fill(p[0]);return b;}
+  if(n==2){
+    PtR a=p[0],c=p[1],e=c-a;
+    return {{a,c,c,a},0,std::hypot(e.x,e.y),0,std::atan2(e.y,e.x)};
+  }
+  Real best=Lim<Real>::infinity();
+  for(size_t i=0,r=1,t=1,l=1;i<n;++i){
+    PtR a=p[i],e=p[(i+1)%n]-a,v{-e.y,e.x};
+    Real d=std::hypot(e.x,e.y);
+    // Supports advance in cyclic order.
+    auto advance=[&](size_t j,PtR u){
+      while(j<i+n&&dot(u,p[(j+1)%n]-p[j%n])>0)++j;
+      return j;
+    };
+    t=advance(std::max(t,i+1),v);
+    Real h=cross(e,p[t%n]-a)/d;
+    if(!mode){best=std::min(best,h);continue;}
+    r=advance(std::max(r,i+1),e);
+    l=advance(std::max(l,t),e*(-1));
+    Real w=dot(e,p[r%n]-p[l%n])/d,s=mode==1?w*h:w+h;
+    if(s<best){
+      best=s;
+      PtR u=e/d,o=a+u*(dot(e,p[l%n]-a)/d),x=u*w,y=v/d*h;
+      b={{o,o+x,o+x+y,o+y},w*h,w,h,std::atan2(e.y,e.x)};
+    }
+  }
+  if(!mode)b.height=best;
+  return b;
+}
+}
+inline Real convex_polygon_minimum_width(const Vec<PtR>&p){return detail::calipers<0>(p).height;}
+inline OrientedRectangleR minimum_area_bounding_rectangle(const Vec<PtR>&p){return detail::calipers<1>(p);}
+inline OrientedRectangleR minimum_perimeter_bounding_rectangle(const Vec<PtR>&p){return detail::calipers<2>(p);}
 inline Vec<PtI> minkowski_sum_convex(Vec<PtI>a,Vec<PtI>b){a=convex_hull(std::move(a),false);b=convex_hull(std::move(b),false);if(a.empty()||b.empty())return{};if(a.size()==1){for(auto&x:b){x.x+=a[0].x;x.y+=a[0].y;}return b;}
 if(b.size()==1){for(auto&x:a){x.x+=b[0].x;x.y+=b[0].y;}return a;}rotate_polygon_start_lowest(a);rotate_polygon_start_lowest(b);
 Vec<PtI>ea,eb;for(size_t i=0;i<a.size();++i)ea.push_back(a[(i+1)%a.size()]-a[i]);for(size_t i=0;i<b.size();++i)eb.push_back(b[(i+1)%b.size()]-b[i]);Vec<PtI>r{{a[0].x+b[0].x,a[0].y+b[0].y}};size_t i=0,j=0;while(i<ea.size()||j<eb.size()){PtI d{};
@@ -2413,16 +2444,51 @@ Real lo=fabs(radius_a-radius_b),hi=radius_a+radius_b;for(int i=0;i<iterations;++
 
 
 struct RectangleUnionMeasure{Real area{0},perimeter{0};};
-inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&rectangles){struct E{Real x,y1,y2;int delta;};Vec<E>e;Vec<Real>ys;
-for(auto r:rectangles)if(!r.empty&&r.min_x<r.max_x&&r.min_y<r.max_y){e.push_back({r.min_x,r.min_y,r.max_y,1});e.push_back({r.max_x,r.min_y,r.max_y,-1});ys.push_back(r.min_y);ys.push_back(r.max_y);}if(e.empty())return{};
-std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());std::sort(e.begin(),e.end(),[](const E&a,const E&b){return a.x<b.x||(a.x==b.x&&a.delta>b.delta);});int n=(int)ys.size()-1;Vec<int>cover(4*n);Vec<Real>len(4*n);
-Vec<int>segments(4*n);Vec<char>left(4*n),right(4*n);std::function<void(int,int,int)>pull=[&](int v,int l,int r){if(cover[v]){len[v]=ys[r]-ys[l];segments[v]=1;left[v]=right[v]=1;}
-else if(r-l==1){len[v]=0;segments[v]=0;left[v]=right[v]=0;}else{len[v]=len[v*2]+len[v*2+1];segments[v]=segments[v*2]+segments[v*2+1]-(right[v*2]&&left[v*2+1]);left[v]=left[v*2];right[v]=right[v*2+1];}};
-std::function<void(int,int,int,int,int,int)>add=[&](int v,int l,int r,int ql,int qr,int d){if(qr<=l||r<=ql)return;if(ql<=l&&r<=qr)cover[v]+=d;else{int m=(l+r)/2;add(v*2,l,m,ql,qr,d);add(v*2+1,m,r,ql,qr,d);}pull(v,l,r);};
-RectangleUnionMeasure out;Real previous_x=e[0].x;size_t i=0;while(i<e.size()){Real x=e[i].x,dx=x-previous_x;out.area+=len[1]*dx;out.perimeter+=2*segments[1]*dx;Real before=len[1];size_t j=i;
-while(j<e.size()&&e[j].x==x&&e[j].delta>0){int l=std::lower_bound(ys.begin(),ys.end(),e[j].y1)-ys.begin(),r=std::lower_bound(ys.begin(),ys.end(),e[j].y2)-ys.begin();add(1,0,n,l,r,e[j].delta);out.perimeter+=fabs(len[1]-before);before=len[1];++j;
-}while(j<e.size()&&e[j].x==x){int l=std::lower_bound(ys.begin(),ys.end(),e[j].y1)-ys.begin(),r=std::lower_bound(ys.begin(),ys.end(),e[j].y2)-ys.begin();add(1,0,n,l,r,e[j].delta);out.perimeter+=fabs(len[1]-before);before=len[1];++j;}previous_x=x;
-i=j;}return out;}
+inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&boxes){
+  struct E{Real x;int lo,hi,d;};
+  Vec<E>e;Vec<Real>y;
+  auto valid=[](auto&q){return q.width()>0&&q.height()>0;};
+  for(auto&q:boxes)if(valid(q)){y.push_back(q.min_y);y.push_back(q.max_y);}
+  if(y.empty())return{};
+  e.reserve(y.size());
+  std::sort(y.begin(),y.end());y.erase(std::unique(y.begin(),y.end()),y.end());
+  auto rank=[&](Real z){return std::lower_bound(y.begin(),y.end(),z)-y.begin();};
+  for(auto&q:boxes)if(valid(q)){
+    int l=rank(q.min_y),r=rank(q.max_y);
+    e.push_back({q.min_x,l,r,1});e.push_back({q.max_x,l,r,-1});
+  }
+  // Insert before removal on shared edges.
+  std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x==b.x?a.d>b.d:a.x<b.x;});
+  int n=y.size()-1;
+  struct Node{Real len;int cover,parts;bool left,right;};
+  // k leaves take 2*k-1 nodes in preorder.
+  Vec<Node>tree(2*n);
+  RectangleUnionMeasure out;
+  auto&root=tree[1];Real last=e[0].x;
+  for(auto q:e){
+    Real dx=q.x-last,before=root.len;
+    out.area+=before*dx;out.perimeter+=2*root.parts*dx;
+    auto add=[&](auto&self,int i,int l,int r)->void{
+      auto&v=tree[i];
+      int m=(l+r)/2,j=i+2*(m-l);
+      if(q.lo<=l&&r<=q.hi)v.cover+=q.d;
+      else{
+        if(q.lo<m)self(self,i+1,l,m);
+        if(q.hi>m)self(self,j,m,r);
+      }
+      if(v.cover)v={y[r]-y[l],v.cover,1,true,true};
+      else if(r-l==1)v={};
+      else{
+        auto&a=tree[i+1],&c=tree[j];
+        v={a.len+c.len,0,a.parts+c.parts-(a.right&&c.left),a.left,c.right};
+      }
+    };
+    add(add,1,0,n);
+    out.perimeter+=fabs(root.len-before);
+    last=q.x;
+  }
+  return out;
+}
 inline Real axis_aligned_rectangle_union_area(const Vec<BoundingBoxR>&rectangles){return axis_aligned_rectangle_union_measure(rectangles).area;}
 inline Real axis_aligned_rectangle_union_perimeter(const Vec<BoundingBoxR>&rectangles){return axis_aligned_rectangle_union_measure(rectangles).perimeter;}
 

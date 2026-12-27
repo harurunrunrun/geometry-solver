@@ -36,6 +36,7 @@ int main() {
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、最近点対、20万点に対する長方形集計（20万件・4件）、400点の三角形分類（乱数点・格子点・共線点）を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 0227e13 --extrema` は最大マンハッタン距離（2次元10万点・8次元2,000点・14次元128点）と、放物線上および円周上の600点から選ぶ三角形・四角形の最大面積を比較する。円周上の座標は整数に丸める。入力生成は計測に含めない。
+- `python3 tests/compare.py 879032d --bounds` は、放物線上の1,000点・楕円上の1,600点・乱数2万点に対する最小幅と最小外接面積、軸平行長方形1万個の和集合を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -916,7 +917,25 @@ struct PolarDirectionCounterI {
 | `OrientedRectangleR` | 回転外接矩形。`corners`, `area`, `width`, `height`, `angle` を持つ。 |
 | `convex_polygon_minimum_width(points)` | 点集合の凸包に対する最小幅を返す。 |
 | `minimum_area_bounding_rectangle(points)` | 点集合を含む最小面積の回転長方形を返す。 |
+| `minimum_perimeter_bounding_rectangle(points)` | 点集合を含む最小周長の回転長方形を返す。周長は `2 * (width + height)`。 |
 | `rectangle_fits_in_rectangle(outer_width, outer_height, inner_width, inner_height, strict)` | 内側の長方形を回転して外側へ収められるか返す。`strict=true` なら境界接触を禁止する。 |
+
+#### 最小幅と回転外接長方形
+
+3関数とも未整列の `std::vector<gs::PointR>` を受け取る。点数を N、凸包の頂点数を H とすると、凸包の構築に `O(N log N)`、その後の回転キャリパーに `O(H)` 時間を使う。各辺の向きで射影が最大・最小になる頂点を、凸包に沿って順に更新する。
+
+最小面積と最小周長では最適な向きが異なることがある。次の例では、最小面積の長方形は座標軸に対して傾き、面積は 105/13 となる。最小周長の長方形は一辺3の正方形で、周長は12、面積は9となる。
+
+```cpp
+std::vector<gs::PointR> p{{0, 0}, {0, 1}, {2, 0}, {3, 3}};
+auto a = gs::minimum_area_bounding_rectangle(p);
+auto b = gs::minimum_perimeter_bounding_rectangle(p);
+auto perimeter = 2 * (b.width + b.height);
+```
+
+`angle` は幅方向の角度（ラジアン）で、退化していない場合は `corners` が反時計回りに並ぶ。空集合では各値が0、1点なら四隅がその点に一致する。共線な点集合では最小幅と面積は0で、外接長方形は両端を結ぶ線分になる。複数の最適解がある場合、向きは一意とは限らない。
+
+これらの関数では小さな図形を固定の許容誤差で線分や点と判定しないよう、内部で `convex_hull(points, false, 0)` を使う。計算は `long double` による近似で、ほぼ共線な点や座標差が浮動小数点の精度を下回る入力では丸め誤差の影響を受ける。
 
 #### 軸平行長方形の和集合
 
