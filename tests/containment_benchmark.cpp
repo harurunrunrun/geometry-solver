@@ -34,6 +34,8 @@ int main(){
     Points q;
     for(int i=0;i<2000;i++)q.push_back({I64(gen()%2400000001U)-1200000000,I64(gen()%2400000001U)-1200000000});
     bench("spread inside",[&]{int s=0;for(auto x:q)s+=t.contains({x.x/2,x.y/2});return s;});
+    auto outside=circle(2000,1100000000);
+    bench("outside",[&]{int s=0;for(auto x:outside)s+=t.contains(x);return s;});
     bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
     bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});

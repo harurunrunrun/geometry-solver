@@ -41,6 +41,16 @@ int main() {
     for (int i=0; i<20000; ++i) points.push_back({Real(gen()), Real(gen())});
     bounds("random 20k");
 
+    points.clear();
+    for (int i=0; i<100000; ++i) points.push_back({Real(i),Real(i)*i});
+    measure("diameter parabola 100k",[&]{return convex_diameter(points);});
+    points.clear();
+    for (int i=0; i<100000; ++i) {
+        Real t=i*std::acos(-1.L)/50000;
+        points.push_back({500*std::cos(t),200*std::sin(t)});
+    }
+    measure("diameter ellipse 100k",[&]{return convex_diameter(points);});
+
     std::vector<BoundingBoxR> boxes;
     for (int i=0; i<10000; ++i) {
         Real x=gen()%100000, y=gen()%100000;

@@ -1,5 +1,6 @@
 #include "solver.hpp"
 #include <cassert>
+#include <climits>
 #include <random>
 
 using namespace gs;
@@ -74,7 +75,41 @@ static void boxes(std::mt19937& gen) {
     close(axis_aligned_rectangle_union_perimeter(p),5);
 }
 
+static void diameters() {
+    close(convex_diameter({}),0);
+    close(convex_diameter({{1,1},{1,1}}),0);
+    close(convex_diameter({{1,1},{4,4},{2,2},{0,0}}),std::sqrt(32.L));
+    close(convex_diameter({{0,0},{0,3},{4,3},{4,0}}),5);
+    close(convex_diameter({{0,0},{0,3e-11L},{4e-11L,3e-11L},{4e-11L,0}})*1e11L,5);
+    constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
+    auto zero=std::make_pair(false,U128(0));
+    assert(diameter2_exact({})==zero && diameter2_exact({{l,h},{l,h}})==zero);
+    U128 side=U128(ULLONG_MAX)*ULLONG_MAX;
+    assert(diameter2_exact({{l,1},{h,1}})==std::make_pair(false,side));
+    assert(diameter2_exact({{l,h},{h,h},{0,0},{h,l},{l,l}})==std::make_pair(true,side+side));
+
+    std::mt19937 g(18931);
+    for(int t=0;t<1000;t++){
+        Vec<PtI> cloud;
+        for(unsigned j=g()%40;j;j--)cloud.push_back({I64(g()%25)-12,I64(g()%25)-12});
+        U128 best=0;
+        for(auto a:cloud)for(auto b:cloud)best=std::max(best,U128(distance2(a,b)));
+        assert(diameter2_exact(cloud)==std::make_pair(false,best));
+        Points v;
+        for(auto a:convex_hull(cloud,true))
+            v.insert(v.end(),1+g()%3,PtR{Real(a.x),Real(a.y)});
+        if(!v.empty()){
+            std::rotate(v.begin(),v.begin()+g()%v.size(),v.end());
+            v.push_back(v.front());
+        }
+        close(convex_diameter(v),std::sqrt(Real(best)));
+        std::reverse(v.begin(),v.end());
+        close(convex_diameter(v),std::sqrt(Real(best)));
+    }
+}
+
 int main() {
+    diameters();
     check({}); check({{1,2}}); check({{1,2},{1,2}});
     check({{-1,-2},{0,0},{1,2},{1,2}});
     Points example{{0,0},{0,1},{2,0},{3,3}};

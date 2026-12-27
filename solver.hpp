@@ -1883,8 +1883,44 @@ template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e,Vec<size_t>*ids=nullptr){
 inline Vec<PtI>convex_hull(Vec<PtI>p,bool keep=true){return detail::hull(std::move(p),keep,0);}
 inline Vec<PtR>convex_hull(Vec<PtR>p,bool keep=false,Real e=1e-12L){return detail::hull(std::move(p),keep,e);}
 inline void rotate_polygon_start_lowest(Vec<PtI>&p){if(p.empty())return;auto it=std::min_element(p.begin(),p.end(),[](auto&a,auto&b){return a.y<b.y||(a.y==b.y&&a.x<b.x);});std::rotate(p.begin(),it,p.end());}
-inline Real convex_diameter(const Vec<PtR>&p){int n=(int)p.size();if(n<2)return 0;if(n==2)return distance(p[0],p[1]);int j=1;Real ans=0;for(int i=0;i<n;++i){int ni=(i+1)%n;
-while(fabs(cross(p[ni]-p[i],p[(j+1)%n]-p[j]))>1e-18L&&cross(p[ni]-p[i],p[(j+1)%n]-p[j])>0)j=(j+1)%n;ans=std::max(ans,std::max(distance(p[i],p[j]),distance(p[ni],p[j])));}return ans;}
+namespace detail{
+template<class P,class F>auto diameter2(const Vec<P>&p,F dist){
+  size_t n=p.size(),k=1;
+  decltype(dist(P{},P{})) best{};
+  if(n<2)return best;
+  auto o=p[0];
+  while(k<n&&o.x==p[k].x&&o.y==p[k].y)++k;
+  int s=0;
+  for(size_t i=k+1;!s&&i<n;++i){
+	auto z=edge_cross(o,p[k],o,p[i]);
+	s=(z>0)-(z<0);
+  }
+  if(!s){
+	auto [a,b]=std::minmax_element(p.begin(),p.end(),lex);
+	return dist(*a,*b);
+  }
+  // The opposite support advances at most two laps, including ties.
+  auto at=[&](size_t i)->const P&{return p[i<n?i:i-n];};
+  for(size_t i=0,j=1;i<n;++i){
+	auto&a=p[i],&b=at(i+1);
+	if(a.x==b.x&&a.y==b.y)continue;
+	j=std::max(j,i+1);
+	while(j+1<i+n&&s*edge_cross(a,b,at(j),at(j+1))>=0)++j;
+	auto&q=at(j);
+	best=std::max(best,std::max(dist(a,q),dist(b,q)));
+  }
+  return best;
+}
+}
+inline Real convex_diameter(const Vec<PtR>&p){return std::sqrt(detail::diameter2(p,[](PtR a,PtR b){return norm2(a-b);}));}
+inline std::pair<bool,U128> diameter2_exact(Vec<PtI>p){
+  return detail::diameter2(convex_hull(std::move(p),false),[](PtI a,PtI b){
+	auto sq=[](I128 x){U128 y=x<0?-x:x;return y*y;};
+	U128 z;
+	bool carry=__builtin_add_overflow(sq(I128(a.x)-b.x),sq(I128(a.y)-b.y),&z);
+	return std::pair{carry,z};
+  });
+}
 inline Vec<PtR> convex_cut(const Vec<PtR>&p,const PtR&a,const PtR&b,Real eps=1e-12L){Vec<PtR>r;for(size_t i=0;i<p.size();++i){PtR x=p[i],y=p[(i+1)%p.size()];Real c1=cross(b-a,x-a),c2=cross(b-a,y-a);bool i1=c1>=-eps,i2=c2>=-eps;
 if(i1)r.push_back(x);if(i1!=i2){Real t=c1/(c1-c2);r.push_back(x+(y-x)*t);}}return r;}
 inline Vec<PtR> convex_polygon_intersection(Vec<PtR>a,const Vec<PtR>&b,Real eps=1e-12L){if(a.empty()||b.empty())return{};Real s=polygon_area2(b);for(size_t i=0;i<b.size()&&!a.empty();++i){PtR x=b[i],y=b[(i+1)%b.size()];
@@ -2277,9 +2313,14 @@ private:
 	if(!blocks.empty()&&!sub(origin)){
 	  // Equality can be a boundary hit. Only skip strict bounds for classification.
 	  if(all.covers(r,classify))i=v.end();
-	  else for(auto&b:blocks){
-		if(!b.covers(r,classify)&&!std::all_of(i,i+B,pass))return Loc::Outside;
-		i+=B;
+	  else{
+		// Sample widely spaced edges for early rejection only.
+		if(v.size()>=512)for(size_t k=0;k<v.size();k+=v.size()/8)
+		  if(!pass(v[k]))return Loc::Outside;
+		for(auto&b:blocks){
+		  if(!b.covers(r,classify)&&!std::all_of(i,i+B,pass))return Loc::Outside;
+		  i+=B;
+		}
 	  }
 	}
 	if(!std::all_of(i,v.end(),pass))return Loc::Outside;

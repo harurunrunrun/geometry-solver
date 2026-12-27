@@ -246,7 +246,7 @@ int main(){
     region.reset(tail,{{0,0}});
     assert(!region.contains({4,4}));
     // Complete 64-edge blocks, partial tails and wide edges in one boundary.
-    for(int n:{63,64,65,127,128,129,255,256,257,1024}){
+    for(int n:{63,64,65,127,128,129,255,256,257,511,512,513,1024}){
         Points p,q=qs,t{{0,0},{-1,0},{1,0},{0,1},{0,-1}};
         for(I64 i=0;i<n;i++){
             I64 x=i-n/2;
@@ -255,6 +255,9 @@ int main(){
         for(auto i:{0,n/4,n/2,n-1}){
             for(auto a:t)q.push_back(p[i]+a);
         }
+        // Some queries violate only edges between the early probes.
+        if(n>=512)for(I64 x=-201;x<201;x+=7)
+            for(I64 y:{-1,0,1})q.push_back({x,(std::abs(x)+1)*(std::abs(x)+1)+y});
         check(p,t,q);
         for(auto& a:p)a=a+PtI{1000000000000LL,-2000000000000LL};
         check(p,t,{{1000000000000LL,-1999999999999LL},{h,l},{l,h}});
