@@ -37,6 +37,7 @@ int main() {
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、最近点対、20万点に対する長方形集計（20万件・4件）、400点の三角形分類（乱数点・格子点・共線点）を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 0227e13 --extrema` は最大マンハッタン距離（2次元10万点・8次元2,000点・14次元128点）と、放物線上および円周上の600点から選ぶ三角形・四角形の最大面積を比較する。円周上の座標は整数に丸める。入力生成は計測に含めない。
 - `python3 tests/compare.py 879032d --bounds` は、放物線上の1,000点・楕円上の1,600点・乱数2万点に対する最小幅と最小外接面積、軸平行長方形1万個の和集合を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
+- `python3 tests/compare.py 7f51345 --minkowski` は、各400点の放物線・各256点の楕円・正方形のミンコフスキー和、最短距離、分離判定を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -644,9 +645,10 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `TranslatedConvexIntersectionI::reset(base, translations)` | 判定器を再構築する。時計回り入力は内部で反転する。 |
 | `TranslatedConvexIntersectionI::contains(point)` | 点がすべての平行移動凸多角形に含まれるか `__int128` で厳密に判定する。境界を含む。 |
 | `TranslatedConvexIntersectionI::edge_count()` | 判定に使用する辺数を返す。 |
-| `minkowski_sum_convex(a, b)` | 二つの凸多角形のMinkowski和を返す。整数版と実数版がある。 |
+| `minkowski_sum_convex(a, b)` | 各点集合の凸包のミンコフスキー和を反時計回りの頂点列で返す。整数版と実数版がある。 |
 | `convex_layers_count(points)` | 凸包を外側から取り除いた層数を返す。境界上の点は同じ層として除く。 |
-| `convex_polygons_disjoint(a, b, allow_touch, eps)` | 二つの凸多角形の内部が分離しているか返す。`allow_touch=true` なら境界接触を許す。 |
+| `convex_polygons_disjoint(a, b, allow_touch, eps)` | 二つの凸多角形が分離しているかを返す。`allow_touch=true` なら境界での接触を許す。 |
+| `signed_distance_between_convex_polygons(a, b)` | 分離なら正の最短距離、接触なら0、重なりがあれば負の貫入深さを返す。 |
 | `maximum_triangle_area2(points)` | 点集合から選ぶ三角形の最大面積の2倍を `__int128` で返す。 |
 | `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h とすると、計算量は O(n log n + h²)。 |
 
@@ -715,7 +717,23 @@ Real distance_between_convex_polygons(
 );
 ```
 
-二つの凸多角形の最短距離を返す。交差または包含している場合は `0`。現在の実装は `O(NM)`。
+二つの凸多角形の最短距離を返す。交差・包含・接触の場合は0。どちらかが空なら、最短距離と符号付き距離は正の無限大、分離判定は `true` となる。
+
+#### 重なりの深さと符号付き距離
+
+`signed_distance_between_convex_polygons(a, b)` は、B を平行移動して A と接触させるための最小移動距離に符号を付けて返す。回転は行わない。点・線分も扱い、入力点はそれぞれの凸包として解釈する。
+
+```cpp
+std::vector<gs::PointR> a{{0,0}, {3,0}, {3,2}, {0,2}};
+std::vector<gs::PointR> b{{1,0}, {4,0}, {4,2}, {1,2}};
+auto d = gs::signed_distance_between_convex_polygons(a, b); // -2
+auto gap = gs::distance_between_convex_polygons(a, b);      // 0
+auto separate = gs::convex_polygons_disjoint(a, b, true);   // false
+```
+
+この例では上下の辺が一部重なり、内部も重なる。B を右に2だけ動かすと辺で接し、符号付き距離は0になる。既存の最短距離と分離判定では、符号付き距離の絶対値が `abs(eps)` 以下なら接触として扱う。接触時の分離判定は `allow_touch` と同じ値を返す。実数演算は `long double` による近似で、ほぼ平行な辺などでは丸め誤差が生じうる。
+
+距離と分離判定では、A と −B のミンコフスキー和に対する原点の位置と境界までの距離を使う。各凸包の辺を偏角順に併合するため、ミンコフスキー和を含む各処理は入力点数を N、M として時間 `O((N+M) log(N+M))`、補助領域 `O(N+M)`。整数版のミンコフスキー和では、辺の方向比較に64ビット整数の座標全域を使える。結果の座標が `long long` の範囲を超えると `IntegerOverflow` を送出する。
 
 ### 17.4 点集合アルゴリズムと探索構造
 

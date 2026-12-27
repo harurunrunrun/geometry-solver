@@ -297,8 +297,13 @@ template<class T>inline T circle_power(const Vec2<T>&p,const Vec2<T>&center,cons
 using PointI=Vec2<I64>;using PtI=PointI;
 inline std::pair<int,U128>f4a(I128 a,I128 b){if(!a||!b)return{0,0};int sign=(a<0)^(b<0)?-1:1;auto magnitude=[](I128 v){return v<0?(U128)(-(v+1))+1:(U128)v;};return{sign,magnitude(a)*magnitude(b)};}
 inline int f4b(std::pair<int,U128>a,std::pair<int,U128>b){if(!a.first)return b.first;if(!b.first)return a.first;if(a.first==b.first)return a.first;if(a.second==b.second)return 0;return a.second>b.second?a.first:b.first;}
-inline int orient(const PtI&a,const PtI&b,const PtI&c){I128 x1=static_cast<I128>(b.x)-a.x,y1=static_cast<I128>(b.y)-a.y,x2=static_cast<I128>(c.x)-a.x,y2=static_cast<I128>(c.y)-a.y;auto first=f4a(x1,y2),second=f4a(y1,x2);
-second.first=-second.first;return f4b(first,second);}
+namespace detail{
+inline int edge_cross(PtI a,PtI b,PtI c,PtI d){
+  return f4b(f4a(I128(b.x)-a.x,I128(d.y)-c.y),f4a(I128(a.y)-b.y,I128(d.x)-c.x));
+}
+inline Real edge_cross(PtR a,PtR b,PtR c,PtR d){return cross(b-a,d-c);}
+}
+inline int orient(const PtI&a,const PtI&b,const PtI&c){return detail::edge_cross(a,b,a,c);}
 inline bool on_segment(const PtI&p,const PtI&a,const PtI&b){if(orient(a,b,p)!=0)return false;return std::min(a.x,b.x)<=p.x&&p.x<=std::max(a.x,b.x)&&std::min(a.y,b.y)<=p.y&&p.y<=std::max(a.y,b.y);}
 inline bool segments_intersect(const PtI&a,const PtI&b,const PtI&c,const PtI&d){int k4=orient(a,b,c),k3=orient(a,b,d);int k1=orient(c,d,a),k0=orient(c,d,b);if(k4==0&&on_segment(c,a,b))return true;if(k3==0&&on_segment(d,a,b))return true;
 if(k1==0&&on_segment(a,c,d))return true;if(k0==0&&on_segment(b,c,d))return true;return k4*k3<0&&k1*k0<0;}
@@ -2125,14 +2130,34 @@ template<int mode>OrientedRectangleR calipers(const Vec<PtR>&in){
 inline Real convex_polygon_minimum_width(const Vec<PtR>&p){return detail::calipers<0>(p).height;}
 inline OrientedRectangleR minimum_area_bounding_rectangle(const Vec<PtR>&p){return detail::calipers<1>(p);}
 inline OrientedRectangleR minimum_perimeter_bounding_rectangle(const Vec<PtR>&p){return detail::calipers<2>(p);}
-inline Vec<PtI> minkowski_sum_convex(Vec<PtI>a,Vec<PtI>b){a=convex_hull(std::move(a),false);b=convex_hull(std::move(b),false);if(a.empty()||b.empty())return{};if(a.size()==1){for(auto&x:b){x.x+=a[0].x;x.y+=a[0].y;}return b;}
-if(b.size()==1){for(auto&x:a){x.x+=b[0].x;x.y+=b[0].y;}return a;}rotate_polygon_start_lowest(a);rotate_polygon_start_lowest(b);
-Vec<PtI>ea,eb;for(size_t i=0;i<a.size();++i)ea.push_back(a[(i+1)%a.size()]-a[i]);for(size_t i=0;i<b.size();++i)eb.push_back(b[(i+1)%b.size()]-b[i]);Vec<PtI>r{{a[0].x+b[0].x,a[0].y+b[0].y}};size_t i=0,j=0;while(i<ea.size()||j<eb.size()){PtI d{};
-if(j==eb.size())d=ea[i++];else if(i==ea.size())d=eb[j++];else{I128 z=(I128)ea[i].x*eb[j].y-(I128)ea[i].y*eb[j].x;if(z>0)d=ea[i++];else if(z<0)d=eb[j++];else{d={ea[i].x+eb[j].x,ea[i].y+eb[j].y};++i;++j;}}r.push_back(r.back()+d);}r.pop_back();
-return convex_hull(std::move(r),false);}
-inline Vec<PtR> minkowski_sum_convex(Vec<PtR>a,Vec<PtR>b,Real eps=1e-12L){a=convex_hull(std::move(a),false,eps);b=convex_hull(std::move(b),false,eps);if(a.empty()||b.empty())return{};Vec<PtR>s;for(auto x:a)for(auto y:b)s.push_back(x+y);
-return convex_hull(std::move(s),false,eps);}
-
+namespace detail{
+template<class P>Vec<P>minkowski(Vec<P>a,Vec<P>b,Real eps){
+  if(a.empty()||b.empty())return{};
+  a=hull(std::move(a),false,eps);
+  b=hull(std::move(b),false,eps);
+  constexpr bool exact=std::is_same_v<P,PtI>;
+  size_t n=a.size(),m=b.size(),i=0,j=0;
+  Vec<P>r;r.reserve(n+m);
+  // Both hulls start at the lexicographic minimum. Merge their edge directions.
+  while(i<n||j<m){
+    P x=a[i%n],y=b[j%m],p;
+    if constexpr(exact){
+      if(__builtin_add_overflow(x.x,y.x,&p.x)||__builtin_add_overflow(x.y,y.y,&p.y))throw IntegerOverflow();
+    }else p=x+y;
+    r.push_back(p);
+    if(i==n){++j;continue;}
+    if(j==m){++i;continue;}
+    auto z=edge_cross(x,a[(i+1)%n],y,b[(j+1)%m]);
+    if(z>0)++i;
+    else if(z<0)++j;
+    else{++i;++j;}
+  }
+  if constexpr(exact)return r;
+  else return hull(std::move(r),false,eps);
+}
+}
+inline Vec<PtI>minkowski_sum_convex(Vec<PtI>a,Vec<PtI>b){return detail::minkowski(std::move(a),std::move(b),0);}
+inline Vec<PtR>minkowski_sum_convex(Vec<PtR>a,Vec<PtR>b,Real eps=1e-12L){return detail::minkowski(std::move(a),std::move(b),eps);}
 inline Real circle_union_area(Vec<CircleR>c,Real eps=1e-12L){const Real pi=std::acos(Real(-1));Real ans=0;for(size_t i=0;i<c.size();++i){if(c[i].radius<=0)continue;bool hidden=false;for(size_t j=0;
 j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center);if(d+c[i].radius<=c[j].radius+eps*(1+d+c[i].radius+c[j].radius)&&(c[j].radius>c[i].radius+eps||j<i)){hidden=true;break;}}if(hidden)continue;Vec<std::pair<Real,Real>>seg;
 for(size_t j=0;j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center),r=c[i].radius,R=c[j].radius;if(d>=r+R-eps||d+R<=r+eps||d<=eps)continue;Real x=(d*d+r*r-R*R)/(2*d*r);x=std::max<Real>(-1,std::min<Real>(1,x));
@@ -2286,10 +2311,32 @@ inline I64 farthest_manhattan_distance(const Vec<Vec<I64>>&p){
   if(ans>Lim<I64>::max())throw std::overflow_error("manhattan");
   return ans;
 }
-inline bool convex_polygons_disjoint(const Vec<PtR>&a,const Vec<PtR>&b,bool allow_touch=false,Real eps=1e-12L){if(a.empty()||b.empty())return true;auto sg=[&](Real x){return x>eps?1:x<-eps?-1:0;};for(size_t i=0;i<a.size();++i)for(size_t j=0;
-j<b.size();++j)if(segments_intersect(a[i],a[(i+1)%a.size()],b[j],b[(j+1)%b.size()],eps)){if(!allow_touch)return false;
-int x=sg(cross(a[(i+1)%a.size()]-a[i],b[j]-a[i])),y=sg(cross(a[(i+1)%a.size()]-a[i],b[(j+1)%b.size()]-a[i])),u=sg(cross(b[(j+1)%b.size()]-b[j],a[i]-b[j])),v=sg(cross(b[(j+1)%b.size()]-b[j],a[(i+1)%a.size()]-b[j]));if(x*y<0&&u*v<0)return false;}
-auto x=point_in_polygon(a,b[0],eps),y=point_in_polygon(b,a[0],eps);if(x==Loc::Inside||y==Loc::Inside)return false;if(!allow_touch&&(x==Loc::Boundary||y==Loc::Boundary))return false;return true;}
+// A-B contains the translations of B that intersect A.
+inline Real signed_distance_between_convex_polygons(const Vec<PtR>&a,Vec<PtR>b){
+  for(auto&q:b)q={-q.x,-q.y};
+  auto h=minkowski_sum_convex(a,std::move(b),0);
+  Real d=Lim<Real>::infinity();
+  bool inside=h.size()>2;
+  for(size_t i=0;i<h.size();++i){
+    PtR x=h[i],y=h[(i+1)%h.size()],e=y-x;
+    // Recover the low bits of nearly cancelling products.
+    Real p=x.y*y.x,z=x.x*y.y-p;
+    if(fabs(z)<1e-6L*fabs(p))z=std::fma(x.x,y.y,-p)+std::fma(-x.y,y.x,p);
+    if(z<0)inside=false;
+    Real t=dot(e,x)>=0?length(x):dot(e,y)<=0?length(y):fabs(z)/length(e);
+    d=std::min(d,t);
+  }
+  return inside&&d?-d:d;
+}
+inline Real distance_between_convex_polygons(const Vec<PtR>&a,const Vec<PtR>&b,Real eps=1e-12L){
+  if(a.empty()||b.empty())return Lim<Real>::infinity();
+  if(a[0].x==b[0].x&&a[0].y==b[0].y)return 0;
+  Real d=signed_distance_between_convex_polygons(a,b);
+  return d>fabs(eps)?d:0;
+}
+inline bool convex_polygons_disjoint(const Vec<PtR>&a,const Vec<PtR>&b,bool allow_touch=false,Real eps=1e-12L){
+  return allow_touch?signed_distance_between_convex_polygons(a,b)>=-fabs(eps):distance_between_convex_polygons(a,b,eps)>0;
+}
 inline Real minimum_regular_polygon_area_through_three_points(const PtR&a,const PtR&b,const PtR&c,int maximum_sides=1000,Real eps=1e-9L){CircleR o=circumcircle(a,b,c);if(o.radius<0)return Lim<Real>::quiet_NaN();const Real pi=acosl(-1);
 Arr<Real,3>t{atan2l(a.y-o.center.y,a.x-o.center.x),atan2l(b.y-o.center.y,b.x-o.center.x),atan2l(c.y-o.center.y,c.x-o.center.x)};for(auto&x:t)if(x<0)x+=2*pi;std::sort(t.begin(),t.end());Arr<Real,3>g{t[1]-t[0],t[2]-t[1],2*pi-t[2]+t[0]};
 for(int n=3;n<=maximum_sides;++n){Real u=2*pi/n;bool ok=true;for(Real x:g)if(fabs(x/u-std::round(x/u))>eps)ok=false;if(ok)return n*o.radius*o.radius*sinl(2*pi/n)/2;}return Lim<Real>::quiet_NaN();}
@@ -2425,9 +2472,6 @@ g[b].push_back({a,w});};for(int i=0;i<n;++i)edge(i,(i+1)%n,distance(polygon[i],p
 for(int i:convex_polygon_visible_vertices_ccw(polygon,start,eps))edge(s,i,distance(start,polygon[i]));for(int i:convex_polygon_visible_vertices_ccw(polygon,target,eps))edge(t,i,distance(target,polygon[i]));Vec<Real>d(N,Lim<Real>::infinity());
 Vec<int>par(N,-1);using Q=std::pair<Real,int>;std::priority_queue<Q,Vec<Q>,std::greater<Q>>q;d[s]=0;q.push({0,s});while(!q.empty()){auto [du,u]=q.top();q.pop();if(du!=d[u])continue;for(auto [v,w]:g[u])if(d[v]>du+w){d[v]=du+w;par[v]=u;
 q.push({d[v],v});}}if(!std::isfinite(d[t]))return{};Vec<PtR>path;for(int u=t;u!=-1;u=par[u])path.push_back(u==s?start:u==t?target:polygon[u]);std::reverse(path.begin(),path.end());return{d[t],path,path.size()==2};}
-inline Real distance_between_convex_polygons(const Vec<PtR>&a,const Vec<PtR>&b,Real eps=1e-12L){if(a.empty()||b.empty())return Lim<Real>::infinity();if(!convex_polygons_disjoint(a,b,false,eps))return 0;Real ans=Lim<Real>::infinity();
-for(size_t i=0;i<a.size();++i)for(size_t j=0;j<b.size();++j)ans=std::min(ans,segment_distance(a[i],a[(i+1)%a.size()],b[j],b[(j+1)%b.size()]));return ans;}
-
 inline Real maximum_nonvisible_observer_height(const Vec<PtI>&buildings){if(buildings.size()<2)return-1;for(size_t i=1;i<buildings.size();++i)if(buildings[i-1].x>=buildings[i].x)throw std::invalid_argument("x order");
 Real ans=-Lim<Real>::infinity();for(size_t i=1;i<buildings.size();++i){Real x0=buildings[i-1].x,y0=buildings[i-1].y,x1=buildings[i].x,y1=buildings[i].y;ans=std::max(ans,(y0*x1-y1*x0)/(x1-x0));}return ans<0?-1:ans;}
 inline Real maximum_equal_circle_radius_in_triangle(Real side_a,Real side_b,Real side_c){Real r=triangle_inradius_from_sides(side_a,side_b,side_c);if(std::isnan(r))return r;Real longest=std::max({side_a,side_b,side_c});
