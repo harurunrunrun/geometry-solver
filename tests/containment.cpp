@@ -51,6 +51,32 @@ static void check(const Points& p,const Points& t,const Points& queries){
     assert(!test.contains({0,0})&&!test.edge_count());
 }
 
+static void dynamic(const Points& stream,const Points& queries){
+    DynamicConvexHullI d;
+    Points seen;
+    for(auto p:stream){
+        d.add(p);
+        seen.push_back(p);
+        auto h=convex_hull(seen,false),v=d.vertices();
+        assert(v.size()==h.size());
+        for(size_t i=0;i<h.size();i++)assert(v[i].x==h[i].x&&v[i].y==h[i].y);
+        auto test=[&](PtI q){
+            auto expected=h.size()<3?(on_segment(q,h.front(),h.back())?Loc::Boundary:Loc::Outside)
+                                    :reference(h,q);
+            assert(d.locate(q)==expected);
+            assert(d.contains(q)==(expected!=Loc::Outside));
+        };
+        for(auto q:queries)test(q);
+        for(auto q:h)test(q);
+        test(p);
+    }
+    d.clear();
+    assert(d.vertices().empty()&&!d.upper_size()&&!d.lower_size());
+    assert(!d.contains({0,0})&&d.locate({0,0})==Loc::Outside);
+    d.add({0,0});
+    assert(d.vertices().size()==1&&d.locate({0,0})==Loc::Boundary);
+}
+
 int main(){
     constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
     assert(point_in_convex_polygon(Points{},PtI{})==Loc::Outside);
@@ -142,6 +168,15 @@ int main(){
     }
     for(I64 x:{l,l+1,-1LL,0LL,1LL,h-1,h})
         for(I64 y:{l,l+1,-1LL,0LL,1LL,h-1,h})qs.push_back({x,y});
+    dynamic({{0,1},{0,1},{0,l},{0,h},{2,1},{2,h},{2,l},{1,1},{l,h},{h,l},{h,h},{l,l}},qs);
+    dynamic({{l,l},{h,h},{2,2},{-1,-1},{0,1},{0,2},{0,-2},{0,3},{0,-3}},qs);
+    dynamic({{0,0},{0,4},{4,4},{4,0},{0,1},{1,1},{3,3},{2,5},{2,-1}},qs);
+    std::mt19937_64 stream(91851);
+    for(int i=0;i<8;i++){
+        Points points;
+        for(int j=0;j<120;j++)points.push_back({I64(stream()%17)-8,I64(stream()%31)-15});
+        dynamic(points,qs);
+    }
     check({{l,0},{h,0},{h,1},{l,1}},{{0,0}},qs);
     check({{l,-1},{h,0},{h,4},{l,3}},{{l,0},{0,0}},qs);
     // A translated half-plane constant below the signed 128-bit minimum.
@@ -171,6 +206,19 @@ int main(){
     region.reset(weak,{{0,0},{1,0}});
     assert(region.contains({2,1})&&!region.contains({l,h}));
 
+    // A successful global test must still respect the tail and wide edges.
+    Points tail(65,{0,0});
+    tail.insert(tail.end(),{{4,0},{0,4},{0,0}});
+    check(tail,{{0,0}},qs);
+    Points wide(65,{l,0});
+    wide.insert(wide.end(),{{h,0},{h,2},{l,2},{l,0}});
+    check(wide,{{0,0}},qs);
+    region.reset(tail,{{0,0}});
+    assert(region.contains({0,0})&&!region.contains({-1,0}));
+    region.reset(wide,{{0,0}});
+    assert(region.contains({l,1})&&!region.contains({l,3}));
+    region.reset(tail,{{0,0}});
+    assert(!region.contains({4,4}));
     // Complete 64-edge blocks, partial tails and wide edges in one boundary.
     for(int n:{63,64,65,127,128,129,255,256,257,1024}){
         Points p,q=qs,t{{0,0},{-1,0},{1,0},{0,1},{0,-1}};

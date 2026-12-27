@@ -2145,7 +2145,17 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
 }
 class TranslatedConvexIntersectionI{
   struct E{PtI d;I128 z;};
-  struct Block{PtI l,h;I128 z;};
+  struct Block{
+	PtI l,h;I128 z=Lim<I128>::min();
+	void add(PtI a,PtI b,I128 t){
+	  l.x=std::min(l.x,a.x);h.x=std::max(h.x,b.x);
+	  l.y=std::min(l.y,a.y);h.y=std::max(h.y,b.y);
+	  z=std::max(z,t);
+	}
+	bool covers(PtI r)const{
+	  return detail::det({r.y<0?h.x:l.x,r.x<0?l.y:h.y},r)>=z;
+	}
+  }all;
   static constexpr size_t B=64;
   Vec<Block>blocks;PtI origin;
   Vec<E>v;Vec<Arr<PtI,3>>w;
@@ -2207,17 +2217,17 @@ public:
 	auto b=p[p.size()/2];a=p.front();
 	if(__builtin_add_overflow(mid(a.x,b.x),t[0].x,&origin.x)||
 	   __builtin_add_overflow(mid(a.y,b.y),t[0].y,&origin.y))return;
-	for(size_t i=B;i<=v.size();i+=B){
-	  I128 z=Lim<I128>::min();
-	  PtI l=v[i-B].d,h=l;
-	  for(size_t k=i-B;k<i;++k){
-		auto [u,bound]=v[k];
-		if(__builtin_sub_overflow(bound,det(u,origin),&bound)){blocks.clear();return;}
-		l.x=std::min(l.x,u.x);h.x=std::max(h.x,u.x);
-		l.y=std::min(l.y,u.y);h.y=std::max(h.y,u.y);
-		z=std::max(z,bound);
+	all={};
+	for(size_t i=0;i<v.size();i+=B){
+	  Block b{v[i].d,v[i].d};
+	  size_t end=std::min(v.size(),i+B);
+	  for(size_t k=i;k<end;++k){
+		auto [u,z]=v[k];
+		if(__builtin_sub_overflow(z,det(u,origin),&z)){blocks.clear();return;}
+		b.add(u,u,z);
 	  }
-	  blocks.push_back({l,h,z});
+	  all.add(b.l,b.h,b.z);
+	  if(end==i+B)blocks.push_back(b);
 	}
   }
   bool contains(const PtI&q)const{
@@ -2226,11 +2236,13 @@ public:
 	if(box)return !sub(shift)&&lo.x<=r.x&&r.x<=hi.x&&lo.y<=r.y&&r.y<=hi.y;
 	auto pass=[&](auto&e){return detail::det(e.d,q)>=e.z;};
 	auto i=v.begin();
-	if(!blocks.empty()&&!sub(origin))for(auto&b:blocks){
-	  // Minimize det(d,q-origin) over the block's direction box.
-	  PtI d{r.y<0?b.h.x:b.l.x,r.x<0?b.l.y:b.h.y};
-	  if(detail::det(d,r)<b.z&&!std::all_of(i,i+B,pass))return false;
-	  i+=B;
+	if(!blocks.empty()&&!sub(origin)){
+	  // The global bound includes the tail but excludes wide edges in w.
+	  if(all.covers(r))i=v.end();
+	  else for(auto&b:blocks){
+		if(!b.covers(r)&&!std::all_of(i,i+B,pass))return false;
+		i+=B;
+	  }
 	}
 	if(!std::all_of(i,v.end(),pass))return false;
 	for(auto [a,b,t]:w)if(sub(t)||orient(a,b,r)<0)return false;
@@ -2606,14 +2618,54 @@ inline I64 minimum_collinear_segment_cover(const Vec<std::pair<PtI,PtI>>&segment
 }
 class DynamicConvexHullI{using M=std::map<I64,I64>;M up,down;static PtI pt(M::const_iterator i){return{i->first,i->second};}
 static bool invalid(const PtI&a,const PtI&b,const PtI&c,bool upper){int z=orient(a,b,c);return upper?z>=0:z<=0;}
-static void add_chain(M&m,PtI p,bool upper){auto it=m.lower_bound(p.x);if(it!=m.end()&&it->first==p.x){if((upper&&it->second>=p.y)||(!upper&&it->second<=p.y))return;it->second=p.y;}else it=m.emplace_hint(it,p.x,p.y);
-if(it!=m.begin()){auto l=std::prev(it),r=std::next(it);if(r!=m.end()&&invalid(pt(l),pt(it),pt(r),upper)){m.erase(it);return;}}while(it!=m.begin()){auto b=std::prev(it);if(b==m.begin())break;auto a=std::prev(b);
-if(!invalid(pt(a),pt(b),pt(it),upper))break;m.erase(b);}for(;;){auto b=std::next(it);if(b==m.end())break;auto c=std::next(b);if(c==m.end()||!invalid(pt(it),pt(b),pt(c),upper))break;m.erase(b);}}
-static bool below(const M&m,PtI p,bool upper){if(m.empty()||p.x<m.begin()->first||p.x>m.rbegin()->first)return false;auto r=m.lower_bound(p.x);if(r!=m.end()&&r->first==p.x)return upper?p.y<=r->second:p.y>=r->second;
-if(r==m.begin()||r==m.end())return false;auto l=std::prev(r);int z=orient(pt(l),pt(r),p);return upper?z<=0:z>=0;}
+static int side(const M&m,M::const_iterator i,PtI p,bool u){
+  if(i==m.end())return -1;
+  int z;
+  if(i->first==p.x)z=(p.y>i->second)-(p.y<i->second);
+  else if(i==m.begin())return -1;
+  else z=orient(pt(std::prev(i)),pt(i),p);
+  return u?-z:z;
+}
+static void add_chain(M&m,PtI p,bool upper){
+  auto it=m.empty()||p.x>m.rbegin()->first?m.end():p.x<=m.begin()->first?m.begin():m.lower_bound(p.x);
+  if(side(m,it,p,upper)>=0)return;
+  bool last=it==m.end();
+  if(it!=m.end()&&it->first==p.x)it->second=p.y;
+  else it=m.emplace_hint(it,p.x,p.y);
+  while(it!=m.begin()){auto b=std::prev(it);if(b==m.begin())break;auto a=std::prev(b);
+	if(!invalid(pt(a),pt(b),pt(it),upper))break;
+	m.erase(b);
+  }
+  if(last)return;
+  for(;;){
+	auto b=std::next(it);if(b==m.end())break;
+	auto c=std::next(b);
+	if(c==m.end()||!invalid(pt(it),pt(b),pt(c),upper))break;
+	m.erase(b);
+  }
+}
 public:void clear(){up.clear();down.clear();}
 void add(PtI p){add_chain(up,p,true);add_chain(down,p,false);}
-bool contains(PtI p)const{return below(up,p,true)&&below(down,p,false);}
+Loc locate(PtI p)const{
+  if(up.empty()||p.x<up.begin()->first||p.x>up.rbegin()->first)return Loc::Outside;
+  int a=side(up,up.lower_bound(p.x),p,true);
+  if(a<0)return Loc::Outside;
+  int b=side(down,down.lower_bound(p.x),p,false);
+  if(b<0)return Loc::Outside;
+  return a&&b&&p.x!=up.begin()->first&&p.x!=up.rbegin()->first?Loc::Inside:Loc::Boundary;
+}
+bool contains(PtI p)const{return locate(p)!=Loc::Outside;}
+Vec<PtI> vertices()const{
+  Vec<PtI> v;
+  v.reserve(up.size()+down.size());
+  for(auto [x,y]:down)v.push_back({x,y});
+  if(v.empty())return v;
+  for(auto i=up.rbegin();i!=up.rend();++i){
+	auto [x,y]=*i;
+	if((x!=v.back().x||y!=v.back().y)&&(x!=v.front().x||y!=v.front().y))v.push_back({x,y});
+  }
+  return v;
+}
 size_t upper_size()const{return up.size();}
 size_t lower_size()const{return down.size();}};
 

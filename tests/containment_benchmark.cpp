@@ -25,6 +25,7 @@ int main(){
     std::mt19937 gen(93448);
     Points q;
     for(int i=0;i<2000;i++)q.push_back({I64(gen()%2400000001U)-1200000000,I64(gen()%2400000001U)-1200000000});
+    bench("spread inside",[&]{int s=0;for(auto x:q)s+=t.contains({x.x/2,x.y/2});return s;});
     bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
     bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});
@@ -65,5 +66,22 @@ int main(){
     std::shuffle(order.begin(),order.end(),gen);
     bench("shuffled hull",[&]{return hull(order);});
     bench("shuffled build",[&]{t.reset(p,order);return t.edge_count();});
+    DynamicConvexHullI dyn;
+    Points cloud;
+    for(int i=0;i<50000;i++)cloud.push_back({I64(gen()%2000001)-1000000,I64(gen()%2000001)-1000000});
+    bench("dynamic cloud",[&]{
+        for(auto x:cloud)dyn.add(x);
+        return dyn.upper_size()+dyn.lower_size();
+    });
+    bench("dynamic queries",[&]{
+        int hits=0;
+        for(auto x:cloud)hits+=dyn.contains({x.x+x.x/8,x.y});
+        return hits;
+    });
+    dyn.clear();
+    bench("dynamic sorted",[&]{
+        for(I64 i=-25000;i<25000;i++)dyn.add({i,i*i});
+        return dyn.upper_size()+dyn.lower_size();
+    });
     bench("small base",[&]{t.reset({{0,0},{5,0},{5,4},{0,4}},shifts);return t.edge_count();});
 }
