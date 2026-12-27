@@ -49,11 +49,16 @@ int main() {
         std::vector<std::array<long long, 3>> balls;
         for (int i = 0; i < n; ++i) balls.push_back({draw(), draw(), draw() / 2});
         auto diamonds = run("Manhattan", n, [&] { return count_points_in_manhattan_balls(p, balls); });
+        auto squares = run("Chebyshev", n, [&] { return count_points_in_chebyshev_balls(p, balls); });
         for (int i = 0; i < n; i += n == 5000 ? 1 : 1999) {
             auto [x, y, r] = balls[i];
-            int ans = 0;
-            for (auto a : p) ans += std::abs(x - a.x) + std::abs(y - a.y) <= r;
-            if (diamonds.at(i) != ans) return 1;
+            int l1 = 0, linf = 0;
+            for (auto a : p) {
+                auto dx = std::abs(x - a.x), dy = std::abs(y - a.y);
+                l1 += dx + dy <= r;
+                linf += std::max(dx, dy) <= r;
+            }
+            if (diamonds.at(i) != l1 || squares.at(i) != linf) return 1;
         }
         auto fast = run("sweep", n, [&] { return count_points_in_rectangles(p, boxes); });
         auto count = [&](int i) {

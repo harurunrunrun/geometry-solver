@@ -1974,70 +1974,85 @@ inline U128 disk(I64 cx,I64 cy,I64 r,I64 s,I64 w=0,I64 h=0,bool open=false){
     }
     return total;
 }
-inline I64 grid_count(U128 v){
+inline I64 checked_count(U128 v){
     if(v>Lim<I64>::max())throw std::overflow_error("count");
     return v;
 }
 }
 inline I64 count_lattice_rectangles_in_circle_scaled(I64 x,I64 y,I64 r,I64 w,I64 h,I64 s=10000){
     if(s>0&&w>=0&&h>=0&&I128(r)-w-h>=(I128(s)<<32))throw std::overflow_error("count");
-    return detail::grid_count(detail::disk(x,y,r,s,w,h));
+    return detail::checked_count(detail::disk(x,y,r,s,w,h));
 }
 inline I64 count_lattice_points_in_circle_scaled(I64 x,I64 y,I64 r,I64 s=10000){
     return count_lattice_rectangles_in_circle_scaled(x,y,r,0,0,s);
 }
 inline I64 count_lattice_points_in_annulus_scaled(I64 x,I64 y,I64 lo,I64 hi,I64 s=10000){
     if(lo<=0)return count_lattice_points_in_circle_scaled(x,y,hi,s);
-    return lo>hi?0:detail::grid_count(detail::disk(x,y,hi,s)-detail::disk(x,y,lo,s,0,0,true));
+    return lo>hi?0:detail::checked_count(detail::disk(x,y,hi,s)-detail::disk(x,y,lo,s,0,0,true));
 }
 inline I64 count_unit_squares_in_circle(I64 r){
     if(r<=0)return 0;
     if(r>(1LL<<32))throw std::overflow_error("count");
     return count_lattice_rectangles_in_circle_scaled(0,0,2*r,1,1,2);
 }
-// Closed boxes (xmin,ymin,xmax,ymax). Process left edges before equal x, right edges after.
+// At equal x: left, point, right.
 namespace detail{
-template<class T>Vec<int>box_counts(Vec<Vec2<T>>&p,const Vec<Arr<T,4>>&boxes){
-    struct Edge{T x;int sign,id,lo,hi;};
-    Vec<Edge>e;
-    Vec<int>ans(boxes.size()),bit(p.size()+1);
-    Vec<T>y;
-    e.reserve(2*boxes.size());y.reserve(p.size());
-    for(auto a:p)y.push_back(a.y);
-    std::sort(y.begin(),y.end());
-    std::sort(p.begin(),p.end(),[](auto a,auto b){return a.x<b.x;});
-    for(int i=0;i<(int)boxes.size();++i){
-        auto [a,b,c,d]=boxes[i];
-        if(a>c||b>d)continue;
-        int l=std::lower_bound(y.begin(),y.end(),b)-y.begin();
-        int h=std::upper_bound(y.begin(),y.end(),d)-y.begin();
-        if(l==h)continue;
-        e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
+template<class T>Vec<int>box_counts(Vec<Vec2<T>>&p,const Vec<Arr<T,4>>&q){
+  Vec<int>res(q.size());
+  if(p.size()<=8||q.size()<=8){
+    int i=0;
+    for(auto [l,b,r,t]:q){
+      for(auto [x,y]:p)res[i]+=l<=x&&x<=r&&b<=y&&y<=t;
+      ++i;
     }
-    std::sort(e.begin(),e.end(),[](Edge a,Edge b){return a.x==b.x?a.sign<b.sign:a.x<b.x;});
-    auto sum=[&](int i){int v=0;for(;i;i&=i-1)v+=bit[i];return v;};
-    size_t k=0;
-    for(auto [x,s,i,l,h]:e){
-        while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x))){
-            for(size_t j=std::lower_bound(y.begin(),y.end(),p[k++].y)-y.begin()+1;j<bit.size();j+=j&-j)++bit[j];
-        }
-        ans[i]+=s*(sum(h)-sum(l));
-    }
-    return ans;
+    return res;
+  }
+  struct Edge{T x;int s,i,l,h;};
+  Vec<Edge>e;Vec<T>y;
+  e.reserve(2*q.size());y.reserve(p.size());
+  std::sort(p.begin(),p.end(),[](const auto&a,const auto&b){return a.y<b.y;});
+  for(auto&a:p){
+    if(y.empty()||y.back()!=a.y)y.push_back(a.y);
+    a.y=y.size(); // Fenwick rank
+  }
+  for(int i=0;i<(int)q.size();++i){
+    auto [a,b,c,d]=q[i];
+    if(a>c||b>d)continue;
+    int l=std::lower_bound(y.begin(),y.end(),b)-y.begin();
+    int h=std::upper_bound(y.begin(),y.end(),d)-y.begin();
+    if(l==h)continue;
+    e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
+  }
+  if(e.empty())return res;
+  std::sort(p.begin(),p.end(),[](const auto&a,const auto&b){return a.x<b.x;});
+  std::sort(e.begin(),e.end(),[](const Edge&a,const Edge&b){return a.x==b.x?a.s<b.s:a.x<b.x;});
+  Vec<int>bit(y.size()+1);
+  auto sum=[&](int i){int v=0;for(;i;i&=i-1)v+=bit[i];return v;};
+  size_t k=0;
+  for(auto [x,s,i,l,h]:e){
+    while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x)))
+      for(size_t j=p[k++].y;j<bit.size();j+=j&-j)++bit[j];
+    res[i]+=s*(sum(h)-sum(l));
+  }
+  return res;
+}
+template<bool L1>Vec<int>balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){
+  if(q.empty())return{};
+  using P=Vec2<I128>;
+  auto map=[](I128 x,I128 y){return L1?P{x+y,x-y}:P{x,y};};
+  Vec<P>v;Vec<Arr<I128,4>>b;
+  v.reserve(p.size());b.reserve(q.size());
+  for(auto [x,y]:p)v.push_back(map(x,y));
+  for(auto [x,y,r]:q){
+    auto [u,w]=map(x,y);
+    b.push_back({u-r,w-r,u+r,w+r});
+  }
+  return box_counts(v,b);
 }
 }
 inline Vec<int>count_points_in_rectangles(Vec<PtI>p,const Vec<Arr<I64,4>>&b){return detail::box_counts(p,b);}
-inline Vec<int>count_points_in_manhattan_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&queries){
-    Vec<Vec2<I128>>v;
-    Vec<Arr<I128,4>>boxes;
-    v.reserve(p.size());boxes.reserve(queries.size());
-    for(auto [x,y]:p)v.push_back({I128(x)+y,I128(x)-y});
-    for(auto [x,y,r]:queries){
-        I128 u=I128(x)+y,w=I128(x)-y;
-        boxes.push_back({u-r,w-r,u+r,w+r});
-    }
-    return detail::box_counts(v,boxes);
-}
+inline Vec<int>count_points_in_manhattan_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){return detail::balls<true>(p,q);}
+inline Vec<int>count_points_in_chebyshev_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){return detail::balls<false>(p,q);}
 struct BoundingBoxR{Real min_x{0},min_y{0},max_x{0},max_y{0};bool empty{true};void add(const PtR&p){if(empty){min_x=max_x=p.x;min_y=max_y=p.y;empty=false;}else{min_x=std::min(min_x,p.x);max_x=std::max(max_x,p.x);min_y=std::min(min_y,p.y);
 max_y=std::max(max_y,p.y);}}
 void add(const CircleR&c){add(PtR{c.center.x-c.radius,c.center.y-c.radius});add(PtR{c.center.x+c.radius,c.center.y+c.radius});}
@@ -2169,28 +2184,58 @@ for(int n=3;n<=maximum_sides;++n){Real u=2*pi/n;bool ok=true;for(Real x:g)if(fab
 struct TriangleTypeCounts{I64 acute{0},right{0},obtuse{0},degenerate{0};};
 inline TriangleTypeCounts count_triangle_types(const Vec<PtI>&input){
     struct V{I128 x,y;I64 w;};
-    auto cr=[](const V&a,const V&b){auto u=f4a(a.x,b.y),v=f4a(a.y,b.x);v.first=-v.first;return f4b(u,v);};
-    auto dt=[](const V&a,const V&b){return f4b(f4a(a.x,b.x),f4a(a.y,b.y));};
-    auto half=[](const V&a){return a.y>0||(a.y==0&&a.x>0);};
-    auto mag=[](I128 x){return x<0?(U128)(-(x+1))+1:(U128)x;};
-    auto gcd128=[&](I128 a,I128 b){U128 x=mag(a),y=mag(b);while(y){auto z=x%y;x=y;y=z;}return x;};
-    std::map<std::pair<I64,I64>,I64>freq;for(auto p:input)++freq[{p.x,p.y}];
-    Vec<PtI>p;Vec<I64>w;p.reserve(freq.size());w.reserve(freq.size());for(auto [q,z]:freq){p.push_back({q.first,q.second});w.push_back(z);}
-    I64 n=(I64)input.size();auto C2=[](I128 x){return x*(x-1)/2;};auto C3=[](I128 x){return x*(x-1)*(x-2)/6;};
-    I128 repeated=0;for(I64 z:w)repeated+=C3(z)+C2(z)*(n-z);
-    I128 right=0,obtuse=0,collinear_pivot_pairs=0;int u=(int)p.size();
-    for(int o=0;o<u;++o){
-        Vec<V>v;v.reserve(u-1);Vec<V>d;d.reserve(u-1);
-        for(int i=0;i<u;++i)if(i!=o){V q{(I128)p[i].x-p[o].x,(I128)p[i].y-p[o].y,w[i]};v.push_back(q);auto g=gcd128(q.x,q.y);q.x/=(I128)g;q.y/=(I128)g;if(q.x<0||(q.x==0&&q.y<0)){q.x=-q.x;q.y=-q.y;}d.push_back(q);}
-        std::sort(d.begin(),d.end(),[](const V&a,const V&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
-        for(int l=0,r;l<(int)d.size();l=r){I128 sum=0,squares=0;for(r=l;r<(int)d.size()&&d[r].x==d[l].x&&d[r].y==d[l].y;++r){sum+=d[r].w;squares+=(I128)d[r].w*d[r].w;}collinear_pivot_pairs+=(I128)w[o]*(sum*sum-squares)/2;}
-        std::sort(v.begin(),v.end(),[&](const V&a,const V&b){bool A=half(a),B=half(b);if(A!=B)return A>B;int z=cr(a,b);if(z)return z>0;long double aa=(long double)a.x*a.x+(long double)a.y*a.y,bb=(long double)b.x*b.x+(long double)b.y*b.y;
-return aa<bb;});
-        int m=(int)v.size();v.insert(v.end(),v.begin(),v.end());Vec<I128>pref(v.size()+1);for(size_t i=0;i<v.size();++i)pref[i+1]=pref[i]+v[i].w;int p0=1,p90=1,p90e=1,p180=1;
-        for(int i=0;i<m;++i){p0=std::max(p0,i+1);while(p0<i+m&&cr(v[i],v[p0])==0&&dt(v[i],v[p0])>0)++p0;p90=std::max(p90,p0);while(p90<i+m&&cr(v[i],v[p90])>0&&dt(v[i],v[p90])>0)++p90;p90e=std::max(p90e,p90);
-while(p90e<i+m&&cr(v[i],v[p90e])>0&&dt(v[i],v[p90e])==0)++p90e;p180=std::max(p180,p90e);while(p180<i+m&&cr(v[i],v[p180])>0)++p180;right+=(I128)w[o]*v[i].w*(pref[p90e]-pref[p90]);obtuse+=(I128)w[o]*v[i].w*(pref[p180]-pref[p90e]);}
+    I128 n=input.size(),total=n*(n-1)*(n-2)/6;
+    auto b=std::find_if(input.begin(),input.end(),[&](PtI a){return a.x!=input[0].x||a.y!=input[0].y;});
+    if(b==input.end()||std::all_of(b+1,input.end(),[&](PtI a){return !orient(input[0],*b,a);}))
+        return{0,0,0,detail::checked_count(total)};
+    std::map<std::pair<I64,I64>,I64>freq;
+    // Differences up to 2^63-1 allow signed 128-bit dot and cross products.
+    constexpr I64 L=1LL<<62;
+    bool small=true;
+    for(auto a:input){
+        ++freq[{a.x,a.y}];
+        small&=a.x>=-L&&a.x<L&&a.y>=-L&&a.y<L;
     }
-    I128 deg=repeated+collinear_pivot_pairs/3,total=C3(n),acute=total-deg-right-obtuse;return{(I64)acute,(I64)right,(I64)obtuse,(I64)deg};
+    Vec<V>p;
+    I128 distinct=0,pairs=0,seen=0;
+    for(auto [q,w]:freq){
+        p.push_back({q.first,q.second,w});
+        distinct+=pairs*w;pairs+=seen*w;seen+=w;
+    }
+    I128 right=0,obtuse=0,deg=total-distinct;
+    Vec<V>v;v.reserve(2*p.size());
+    Vec<I64>sum(2*p.size()+1);
+    auto half=[](const V&a){return a.y>0||(a.y==0&&a.x>0);};
+    auto cr=[&](const V&a,const V&b){return small?a.x*b.y-a.y*b.x:f4b(f4a(a.x,b.y),f4a(-a.y,b.x));};
+    auto dt=[&](const V&a,const V&b){return small?a.x*b.x+a.y*b.y:f4b(f4a(a.x,b.x),f4a(a.y,b.y));};
+    for(auto o:p){
+        v.clear();
+        for(auto a:p)if(a.x!=o.x||a.y!=o.y)v.push_back({a.x-o.x,a.y-o.y,a.w});
+        std::sort(v.begin(),v.end(),[&](const V&a,const V&b){return half(a)!=half(b)?half(a):cr(a,b)>0;});
+        // Merge each ray so its perpendicular and opposite are single entries.
+        int m=0;
+        for(auto a:v){
+            if(m&&half(v[m-1])==half(a)&&!cr(v[m-1],a))v[m-1].w+=a.w;
+            else v[m++]=a;
+        }
+        v.resize(m);
+        for(int i=0;i<m;++i)v.push_back(v[i]);
+        for(int i=0;i<2*m;++i)sum[i+1]=sum[i]+v[i].w;
+        for(int i=0,j=1,k=1;i<m;++i){
+            V a=v[i];
+            I128 w=I128(o.w)*a.w;
+            k=std::max(k,i+1);
+            while(k<i+m&&cr(a,v[k])>0)++k;
+            j=std::max(j,i+1);
+            while(j<k&&dt(a,v[j])>0)++j;
+            if(j<k&&!dt(a,v[j]))right+=w*v[j++].w;
+            obtuse+=w*(sum[k]-sum[j]);
+            // Only the middle point sees opposite rays. Count one orientation.
+            if(k<m&&!cr(a,v[k]))deg+=w*v[k].w;
+        }
+    }
+    using detail::checked_count;
+    return{checked_count(total-deg-right-obtuse),checked_count(right),checked_count(obtuse),checked_count(deg)};
 }
 inline Real maximum_angle_radians(const Vec<PtR>&p){const Real pi=acosl(-1);Real ans=0;int n=(int)p.size();for(int o=0;o<n;++o){Vec<Real>a;a.reserve(n-1);for(int i=0;i<n;++i)if(i!=o){Real t=atan2l(p[i].y-p[o].y,p[i].x-p[o].x);if(t<0)t+=2*pi;
 a.push_back(t);}std::sort(a.begin(),a.end());for(Real x:a){Real target=x+pi;if(target>=2*pi)target-=2*pi;auto it=std::lower_bound(a.begin(),a.end(),target);for(int k=-1;k<=1;++k){int j=(it-a.begin()+k+(int)a.size())%(int)a.size();

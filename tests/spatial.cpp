@@ -52,4 +52,20 @@ int main() {
         auto counts = count_points_in_rectangles(points, boxes);
         return std::accumulate(counts.begin(), counts.end(), 0LL);
     });
+    boxes.resize(4);
+    measure("4 rectangles 200k", [&] {
+        auto counts = count_points_in_rectangles(points, boxes);
+        return std::accumulate(counts.begin(), counts.end(), 0LL);
+    });
+
+    points.resize(400);
+    auto classify = [&] {
+        auto t = count_triangle_types(points);
+        return t.acute + 3*t.right + 5*t.obtuse + 7*t.degenerate;
+    };
+    measure("triangles random 400", classify);
+    for (int i = 0; i < 400; ++i) points[i] = {i % 20, i / 20};
+    measure("triangles grid 400", classify);
+    for (int i = 0; i < 400; ++i) points[i] = {i, 3*i - 1};
+    measure("triangles collinear 400", classify);
 }
