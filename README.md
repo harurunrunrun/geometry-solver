@@ -40,6 +40,7 @@ int main() {
 - `python3 tests/compare.py 7f51345 --minkowski` は、各400点の放物線・各256点の楕円・正方形のミンコフスキー和、最短距離、分離判定を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
 - `python3 tests/compare.py e2f9c70 --lines` は、直線上の重みの最大化、線分の併合、偏角の集計を比較する。`--mode 0` で固定幅整数版に切り替えられる。
 - `python3 tests/compare.py 8a89fe8 --packing` は、各1,024点の乱数点、格子点、円周を整数に丸めた点、共線点、離れた二群、重複点で三中心の最小二乗距離の最大値を比較する。入力生成を除き、KD木の構築を含めて測定する。
+- `python3 tests/compare.py 82771f1 --directions` は、KD木の構築・矩形検索、三点の向き、最近点の方向確率、最大角、二群に分かれた点の三中心探索を比較する。三中心探索は横に離れた65,536点と縦に離れた8,192点を使い、木の構築を含める。実数の比較には有効数字12桁の集計値を使う。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -577,6 +578,8 @@ SolveResult<bool> prove_less(const ValueExpr& expression, long long value) const
 | `bool segments_intersect(const PointI& a, const PointI& b, const PointI& c, const PointI& d);` | 二つの閉線分が共有点を持つか返す。 |
 | `IntersectionResult<PointR> line_line_intersection(const PointR& a, const PointR& b, const PointR& c, const PointR& d, Real eps = 1e-18L);` | 二直線の交点を分類して返す。 |
 
+`orient` は符号付き64ビット整数の座標全域で使える。原点からの二つの位置ベクトルの外積を D とすると、判定するのは D(A,B) + D(B,C) と D(A,C) の大小である。各 D は符号付き128ビットに収まる。左辺の加算がその範囲を超えた場合も、超えた方向だけで右辺との大小が決まる。一般の `cross` や座標差を呼び出し側で計算する場合は、演算する型の範囲に注意する。
+
 #### 実数座標の操作
 
 | API | 内容 |
@@ -776,6 +779,19 @@ auto separate = gs::convex_polygons_disjoint(a, b, true);   // false
 
 `minimum_kth_weighted_distance` とは異なり、この節の点集合アルゴリズムは、特記がない限り入力点そのものを対象とする。
 
+#### 重複点がある場合の角度と方向確率
+
+`maximum_angle_radians` と `maximum_angle_degrees` は、頂点と同じ位置への長さ0のベクトルを除き、偏角を整列して反対向きに最も近い方向を探す。異なる座標が3個未満なら0を返す。時間は `O(N² log N)`、補助領域は `O(N)`。
+
+`nearest_site_direction_probabilities` は凸包の各頂点の外角を一周分の角度で割り、同じ座標にある入力点どうしで均等に分ける。全点が同じ位置なら各点の確率は 1/N。異なる位置が一直線上に並ぶときは両端の位置にそれぞれ 1/2 を割り当てる。入力順に結果を返し、空入力には空配列を返す。凸包の向きと外角計算の外積は `long long` の座標全域で整数として厳密に求め、角度と確率は `long double` で近似する。
+
+```cpp
+std::vector<gs::PointI> p{{0,0}, {0,0}, {-1,0}, {0,1}};
+auto angle = gs::maximum_angle_degrees(p); // 90
+auto prob = gs::nearest_site_direction_probabilities(p);
+// {0.125, 0.125, 0.375, 0.375}
+```
+
 #### 三つの円を重ねずに配置する
 
 整数点集合から異なる三つの添字を選び、その位置を中心とする同半径の円を置く。円どうしの接触は許す。選んだ三点間の最短距離の半分が、その配置での最大半径になる。点数が3未満の場合や異なる座標が3個未満の場合は、最大半径と最小二乗距離の最大値をともに0とする。
@@ -793,7 +809,7 @@ auto large = gs::maximum_equal_nonoverlapping_circle_radius(p); // 2^31
 
 `maximum_bottleneck_triangle_distance2` は最終結果が `unsigned long long` を超えたときだけ距離のオーバーフローとして `IntegerOverflow` を送出する。上の後半の例では `bottleneck_distance2()` で正確な値を取得できる。戻り値の型は `std::pair<bool, gs::U128>` で、値は high × 2^128 + low。座標は `long long` 全域に対応する。半径は厳密な最大値を求めてから `long double` に変換して平方根を取る。KD木の添字は `int` で、点数が `INT_MAX` を超えると構築時に `IntegerOverflow` を送出する。
 
-KD木の三つの部分木について、それぞれの外接矩形間の最大二乗距離を求める。三つの上限の最小値が現在の最良値以下なら、その組の探索を打ち切る。それ以外では最も幅または高さの大きい矩形を、その節点の点と左右の部分木に分ける。全点対の表は不要で、点数 N に対する補助領域は木を含めて `O(N)`。探索時間は最悪 `O(N³)` で、離れた二群に点が集中すると候補を絞りにくい場合がある。
+KD木は各部分木で x 座標と y 座標の幅を比較し、広い軸の中央値で分割する。三つの部分木について、それぞれの外接矩形間の最大二乗距離を求める。三つの上限の最小値が現在の最良値以下なら、その組の探索を打ち切る。それ以外では最も幅または高さの大きい矩形を、その節点の点と左右の部分木に分ける。全点対の表は不要で、点数 N に対する補助領域は木を含めて `O(N)`。探索時間は最悪 `O(N³)` で、外接矩形による上限が緩い場合は多くの候補が残る。
 
 #### 重複点と負の重みを含む直線の選択
 

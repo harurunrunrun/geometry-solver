@@ -298,12 +298,17 @@ using PointI=Vec2<I64>;using PtI=PointI;
 inline std::pair<int,U128>f4a(I128 a,I128 b){if(!a||!b)return{0,0};int sign=(a<0)^(b<0)?-1:1;auto magnitude=[](I128 v){return v<0?(U128)(-(v+1))+1:(U128)v;};return{sign,magnitude(a)*magnitude(b)};}
 inline int f4b(std::pair<int,U128>a,std::pair<int,U128>b){if(!a.first)return b.first;if(!b.first)return a.first;if(a.first==b.first)return a.first;if(a.second==b.second)return 0;return a.second>b.second?a.first:b.first;}
 namespace detail{
+inline I128 det(PtI a,PtI b){return I128(a.x)*b.y-I128(a.y)*b.x;}
 inline int edge_cross(PtI a,PtI b,PtI c,PtI d){
   return f4b(f4a(I128(b.x)-a.x,I128(d.y)-c.y),f4a(I128(a.y)-b.y,I128(d.x)-c.x));
 }
 inline Real edge_cross(PtR a,PtR b,PtR c,PtR d){return cross(b-a,d-c);}
 }
-inline int orient(const PtI&a,const PtI&b,const PtI&c){return detail::edge_cross(a,b,a,c);}
+inline int orient(const PtI&a,const PtI&b,const PtI&c){using detail::det;
+  I128 x=det(a,b),y=det(a,c),z;
+  if(__builtin_add_overflow(x,det(b,c),&z))return x>0?1:-1;
+  return (z>y)-(z<y);
+}
 inline bool on_segment(const PtI&p,const PtI&a,const PtI&b){if(orient(a,b,p)!=0)return false;return std::min(a.x,b.x)<=p.x&&p.x<=std::max(a.x,b.x)&&std::min(a.y,b.y)<=p.y&&p.y<=std::max(a.y,b.y);}
 inline bool segments_intersect(const PtI&a,const PtI&b,const PtI&c,const PtI&d){int k4=orient(a,b,c),k3=orient(a,b,d);int k1=orient(c,d,a),k0=orient(c,d,b);if(k4==0&&on_segment(c,a,b))return true;if(k3==0&&on_segment(d,a,b))return true;
 if(k1==0&&on_segment(a,c,d))return true;if(k0==0&&on_segment(b,c,d))return true;return k4*k3<0&&k1*k0<0;}
@@ -1815,9 +1820,13 @@ inline Loc point_in_convex_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L)
 if(fabs(c1)<=eps&&point_segment_distance(q,p[0],p[1])<=eps)return Loc::Boundary;if(fabs(c2)<=eps&&point_segment_distance(q,p[0],p[n-1])<=eps)return Loc::Boundary;int l=1,r=n-1;while(r-l>1){int m=(l+r)/2;if(cross(p[m]-p[0],q-p[0])>=0)l=m;
 else r=m;}Real c=cross(p[(l+1)%n]-p[l],q-p[l]);if(c<-eps)return Loc::Outside;if(fabs(c)<=eps)return Loc::Boundary;return Loc::Inside;}
 namespace detail{
-template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e){
-  constexpr bool exact=std::is_same_v<P,PtI>;
+template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e,Vec<size_t>*ids=nullptr){
+  constexpr bool exact=std::is_base_of_v<PtI,P>;
   std::sort(p.begin(),p.end(),[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
+  if constexpr(exact&&!std::is_same_v<P,PtI>)if(ids){
+    ids->resize(p.size());
+    for(size_t i=0;i<p.size();++i){(*ids)[i]=p[i].i;p[i].i=i;}
+  }
   p.erase(std::unique(p.begin(),p.end(),[&](P a,P b){
     if constexpr(exact)return a.x==b.x&&a.y==b.y;
     else return fabs(a.x-b.x)<=e&&fabs(a.y-b.y)<=e;
@@ -1916,13 +1925,32 @@ inline CircleR minimum_enclosing_circle(Vec<PtR>p,Real eps=1e-12L){if(p.empty())
 auto in=[&](const PtR&q){return distance(q,c.center)<=c.radius+eps*(1+c.radius);};for(size_t i=0;i<p.size();++i)if(!in(p[i])){c={p[i],0};for(size_t j=0;j<i;++j)if(!in(p[j])){c=circle_from_two_points(p[i],p[j]);
 for(size_t k=0;k<j;++k)if(!in(p[k])){auto d=circle_from_three_points(p[i],p[j],p[k]);if(d.radius>=0)c=d;}}}return c;}
 class KdTree2D{using D=std::pair<bool,U128>;
-struct N{PtI p;int id,l,r;I64 x,X,y,Y;U64 span()const{return std::max(U64(X)-x,U64(Y)-y);}};Vec<N>v;int root=-1;int build(int l,int r,int d){if(l>=r)return-1;int m=l+(r-l)/2;
-std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[&](auto&a,auto&b){return d%2?a.p.y<b.p.y:a.p.x<b.p.x;});auto&a=v[m];a.l=build(l,m,d+1);a.r=build(m+1,r,d+1);for(int c:{a.l,a.r})if(c>=0){a.x=std::min(a.x,v[c].x);a.X=std::max(a.X,v[c].X);a.y=std::min(a.y,v[c].y);a.Y=std::max(a.Y,v[c].Y);}
-return m;}
+struct N{
+  PtI p;int id,l,r;I64 x,X,y,Y;
+  U64 span()const{return std::max(U64(X)-x,U64(Y)-y);}
+};
+Vec<N>v;
+int root=-1;
+int build(int l,int r){
+  if(l>=r)return-1;
+  if(l+1==r)return l;
+  int m=l+(r-l)/2;
+  I64 x=v[l].p.x,X=x,y=v[l].p.y,Y=y;
+  for(int i=l+1;i<r;++i){
+    auto [a,b]=v[i].p;
+    x=std::min(x,a);X=std::max(X,a);
+    y=std::min(y,b);Y=std::max(Y,b);
+  }
+  bool h=U64(X)-x>U64(Y)-y;
+  std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[h](auto&a,auto&b){return h?a.p.x<b.p.x:a.p.y<b.p.y;});
+  auto&a=v[m];
+  a={a.p,a.id,build(l,m),build(m+1,r),x,X,y,Y};
+  return m;
+}
 void query(int m,I64 sx,I64 tx,I64 sy,I64 ty,Vec<int>&o)const{if(m<0)return;auto&a=v[m];if(a.X<sx||tx<a.x||a.Y<sy||ty<a.y)return;if(sx<=a.p.x&&a.p.x<=tx&&sy<=a.p.y&&a.p.y<=ty)o.push_back(a.id);query(a.l,sx,tx,sy,ty,o);
 query(a.r,sx,tx,sy,ty,o);}
 public:KdTree2D()=default;explicit KdTree2D(const Vec<PtI>&p){reset(p);}
-void reset(const Vec<PtI>&p){if(p.size()>Lim<int>::max())throw IntegerOverflow();v.clear();v.reserve(p.size());for(auto q:p)v.push_back({q,int(v.size()),-1,-1,q.x,q.x,q.y,q.y});root=build(0,v.size(),0);}
+void reset(const Vec<PtI>&p){if(p.size()>Lim<int>::max())throw IntegerOverflow();v.clear();v.reserve(p.size());for(auto q:p)v.push_back({q,int(v.size()),-1,-1,q.x,q.x,q.y,q.y});root=build(0,v.size());}
 Vec<int> range_search(I64 sx,I64 tx,I64 sy,I64 ty)const{Vec<int>r;query(root,sx,tx,sy,ty,r);std::sort(r.begin(),r.end());return r;}
 D bottleneck_distance2()const{
   auto ub=[](const N&a,const N&b){
@@ -2196,8 +2224,7 @@ for(auto q:p)if(!rm.count({q.x,q.y}))n.push_back(q);p.swap(n);}return layers;}
 namespace detail{
 // CCW determinants fit unsigned 128 bits even across the full I64 span.
 inline U128 area(PtI a,PtI b,PtI c){
-  auto cross=[](PtI p,PtI q){return I128(p.x)*q.y-I128(p.y)*q.x;};
-  return U128(cross(a,b))+cross(b,c)+cross(c,a);
+  return U128(det(a,b))+det(b,c)+det(c,a);
 }
 inline I128 checked_area(U128 a,U128 b=0){
   U128 m=Lim<I128>::max();
@@ -2476,18 +2503,44 @@ inline TriangleTypeCounts count_triangle_types(const Vec<PtI>&input){
     using detail::checked_count;
     return{checked_count(total-deg-right-obtuse),checked_count(right),checked_count(obtuse),checked_count(deg)};
 }
-inline Real maximum_angle_radians(const Vec<PtR>&p){const Real pi=acosl(-1);Real ans=0;int n=(int)p.size();for(int o=0;o<n;++o){Vec<Real>a;a.reserve(n-1);for(int i=0;i<n;++i)if(i!=o){Real t=atan2l(p[i].y-p[o].y,p[i].x-p[o].x);if(t<0)t+=2*pi;
-a.push_back(t);}std::sort(a.begin(),a.end());for(Real x:a){Real target=x+pi;if(target>=2*pi)target-=2*pi;auto it=std::lower_bound(a.begin(),a.end(),target);for(int k=-1;k<=1;++k){int j=(it-a.begin()+k+(int)a.size())%(int)a.size();
-Real d=fabsl(a[j]-x);d=std::min(d,2*pi-d);ans=std::max(ans,d);}}}return ans;}
+inline Real maximum_angle_radians(const Vec<PtR>&p){
+  Real pi=acosl(-1),best=0;
+  Vec<Real>a;
+  for(auto o:p){
+    a.clear();
+    for(auto q:p)if(q.x!=o.x||q.y!=o.y)a.push_back(atan2l(q.y-o.y,q.x-o.x));
+    std::sort(a.begin(),a.end());
+    size_t j=0;
+    for(Real t:a){
+      while(j<a.size()&&a[j]-t<pi)++j;
+      if(j)best=std::max(best,a[j-1]-t);
+      if(j<a.size())best=std::max(best,2*pi-(a[j]-t));
+      if(best==pi)return pi;
+    }
+  }
+  return best;
+}
 inline Real maximum_angle_radians(const Vec<PtI>&p){Vec<PtR>q;q.reserve(p.size());for(auto x:p)q.push_back({(Real)x.x,(Real)x.y});return maximum_angle_radians(q);}
 inline Real maximum_angle_degrees(const Vec<PtR>&p){return maximum_angle_radians(p)*180/acosl(-1);}
 inline Real maximum_angle_degrees(const Vec<PtI>&p){return maximum_angle_radians(p)*180/acosl(-1);}
-inline Vec<Real> nearest_site_direction_probabilities(const Vec<PtI>&p){int n=(int)p.size();Vec<Real>ans(n);if(!n)return ans;if(n==1){ans[0]=1;return ans;}
-struct Q{PtI p;int id;};Vec<Q>a(n);for(int i=0;i<n;++i)a[i]={p[i],i};std::sort(a.begin(),a.end(),[](const Q&x,const Q&y){return x.p.x<y.p.x||(x.p.x==y.p.x&&(x.p.y<y.p.y||(x.p.y==y.p.y&&x.id<y.id)));});Vec<Q>h;
-for(auto q:a){while(h.size()>=2&&orient(h[h.size()-2].p,h.back().p,q.p)<=0)h.pop_back();h.push_back(q);}size_t z=h.size();for(int i=n-2;i>=0;--i){while(h.size()>z&&orient(h[h.size()-2].p,h.back().p,a[i].p)<=0)h.pop_back();h.push_back(a[i]);}
-if(h.size()>1)h.pop_back();if(h.size()==2){ans[h[0].id]=ans[h[1].id]=0.5L;return ans;}const Real pi=acosl(-1);
-for(int i=0,m=(int)h.size();i<m;++i){PtR u{(Real)(h[(i-1+m)%m].p.x-h[i].p.x),(Real)(h[(i-1+m)%m].p.y-h[i].p.y)},v{(Real)(h[(i+1)%m].p.x-h[i].p.x),(Real)(h[(i+1)%m].p.y-h[i].p.y)};Real interior=angle_between(u,v);
-ans[h[i].id]=(pi-interior)/(2*pi);}return ans;}
+inline Vec<Real> nearest_site_direction_probabilities(const Vec<PtI>&p){
+  struct Q:PtI{size_t i;};
+  Vec<Q>a(p.size());
+  for(size_t i=0;i<p.size();++i)a[i]={p[i],i};
+  Vec<size_t>ids;
+  auto h=detail::hull(std::move(a),false,0,&ids);
+  Vec<Real>r(p.size());
+  size_t n=h.size();
+  for(size_t i=0;i<n;++i){
+    auto x=h[(i+n-1)%n],y=h[i],z=h[(i+1)%n];
+    auto d=[](PtI a,PtI b){return PtR{Real(I128(a.x)-b.x),Real(I128(a.y)-b.y)};};
+    Real w=n<3?1.L/n:atan2l(detail::area(x,y,z),dot(d(y,x),d(z,y)))/(2*acosl(-1));
+    size_t j=y.i;
+    while(j<p.size()&&p[ids[j]].x==y.x&&p[ids[j]].y==y.y)++j;
+    for(size_t k=y.i;k<j;++k)r[ids[k]]=w/(j-y.i);
+  }
+  return r;
+}
 inline Real right_circular_cone_volume(Real radius,Real height){return acosl(-1)*radius*radius*height/3;}
 inline Real right_circular_cone_volume_prefix(Real base_x,Real radius,Real height,Real x){if(height<=0||radius<0)return Lim<Real>::quiet_NaN();if(x<=base_x)return 0;if(x>=base_x+height)return right_circular_cone_volume(radius,height);
 Real u=(x-base_x)/height;return right_circular_cone_volume(radius,height)*(1-(1-u)*(1-u)*(1-u));}

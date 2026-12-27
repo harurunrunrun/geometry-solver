@@ -78,6 +78,19 @@ int main(){
         for(auto& q:p)q={coord(),coord()};
         check(p);
     }
+    for(int axis=0;axis<2;axis++)for(int i=0;i<500;i++){
+        Points p(3+rng()%15);
+        for(auto& q:p){
+            I64 center=rng()%3?l:h-99;
+            q={center+I64(rng()%100),I64(rng()%100)};
+            if(axis)std::swap(q.x,q.y);
+        }
+        check(p);
+    }
+    // Both clusters fit into 100 x 100 grids. Their diagonals are attainable.
+    Points clusters;
+    for(int k:{0,100000})for(int i=0;i<10000;i++)clusters.push_back({k+i%100,i/100});
+    assert(maximum_bottleneck_triangle_distance2(clusters)==19602);
     Points line;
     for(int i=0;i<=100000;i++)line.push_back({i,2*i});
     assert(maximum_bottleneck_triangle_distance2(line)==12500000000ULL);
