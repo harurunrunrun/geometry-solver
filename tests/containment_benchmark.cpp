@@ -28,6 +28,12 @@ int main(){
     bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
     bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});
+    // The same scene far from the origin, with identical answers.
+    PtI offset{1000000000000LL,-2000000000000LL};
+    auto moved=p;
+    for(auto&x:moved)x=x+offset;
+    t.reset(moved,shifts);
+    bench("offset mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x+offset);return s;});
     for(int m:{1,4}){
         Points few(shifts.begin(),shifts.begin()+m);
         bench(m==1?"one build":"four build",[&]{

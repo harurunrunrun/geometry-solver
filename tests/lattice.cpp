@@ -6,6 +6,29 @@
 using namespace gs;
 
 int main() {
+    assert(parse_fixed_decimal("-922337203685477.5808")==LLONG_MIN);
+    assert(parse_fixed_decimal("+922337203685477.58079")==LLONG_MAX);
+    assert(parse_fixed_decimal("-9223372036854775808.99",0)==LLONG_MIN);
+    assert(parse_fixed_decimal(".0000000000000000001",19)==1);
+    assert(parse_fixed_decimal("-.9223372036854775808",19)==LLONG_MIN);
+    assert(parse_fixed_decimal("0001.")==10000);
+    assert(parse_fixed_decimal("-.12349")==-1234);
+    assert(parse_fixed_decimal("-0.00",INT_MAX)==0);
+    assert(parse_fixed_decimal("."+std::string(999,'0')+"7",1000)==7);
+    for(auto s:{"922337203685477.5808","-922337203685477.5809","99999999999999999999999","922337203685478"}){
+        try { parse_fixed_decimal(s); assert(false); }
+        catch(const IntegerOverflow&) {}
+    }
+    try { parse_fixed_decimal("1",INT_MAX); assert(false); }
+    catch(const IntegerOverflow&) {}
+    for(auto s:{"","+",".","-.","3.14m","1.00000x","1..0","2e4"," 2"}){
+        try { parse_fixed_decimal(s); assert(false); }
+        catch(const std::invalid_argument&) {}
+    }
+    try { parse_fixed_decimal("1",-1); assert(false); }
+    catch(const std::invalid_argument&) {}
+    assert(count_lattice_points_in_circle_scaled(parse_fixed_decimal("-0.5"),
+        parse_fixed_decimal("+0"),parse_fixed_decimal(".5"))==2);
     // Test signed centers, asymmetric offsets, grid tangencies and empty bands.
     std::mt19937 gen(721);
     for (int t = 0; t < 10000; ++t) {

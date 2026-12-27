@@ -2101,6 +2101,9 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
 }
 class TranslatedConvexIntersectionI{
   struct E{PtI d;I128 z;};
+  struct Block{PtI l,h;I128 z;};
+  static constexpr size_t B=64;
+  Vec<Block>blocks;PtI origin;
   Vec<E>v;Vec<Arr<PtI,3>>w;
   Vec<PtI>base,shifts;size_t count=0;
   PtI lo,hi,shift;bool box=false;
@@ -2108,7 +2111,7 @@ public:
   TranslatedConvexIntersectionI()=default;
   TranslatedConvexIntersectionI(const Vec<PtI>&p,const Vec<PtI>&t){reset(p,t);}
   void reset(Vec<PtI>p,const Vec<PtI>&t){
-	using detail::det;v.clear();w.clear();
+	using detail::det;v.clear();w.clear();blocks.clear();
 	base.clear();shifts.clear();box=false;
 	count=t.empty()?0:p.size();
 	if(!count)return;
@@ -2154,12 +2157,38 @@ public:
 	  else w.push_back({a,b,q});
 	  a=b;
 	}
+	if(v.size()<B)return;
+	auto mid=[](I64 a,I64 b){return I64((I128(a)+b)/2);};
+	// Recenter the bounds only. Unrepresentable offsets use the original tests.
+	auto b=p[p.size()/2];a=p.front();
+	if(__builtin_add_overflow(mid(a.x,b.x),t[0].x,&origin.x)||
+	   __builtin_add_overflow(mid(a.y,b.y),t[0].y,&origin.y))return;
+	for(size_t i=B;i<=v.size();i+=B){
+	  I128 z=Lim<I128>::min();
+	  PtI l=v[i-B].d,h=l;
+	  for(size_t k=i-B;k<i;++k){
+		auto [u,bound]=v[k];
+		if(__builtin_sub_overflow(bound,det(u,origin),&bound)){blocks.clear();return;}
+		l.x=std::min(l.x,u.x);h.x=std::max(h.x,u.x);
+		l.y=std::min(l.y,u.y);h.y=std::max(h.y,u.y);
+		z=std::max(z,bound);
+	  }
+	  blocks.push_back({l,h,z});
+	}
   }
   bool contains(const PtI&q)const{
 	PtI r;
 	auto sub=[&](PtI t){return __builtin_sub_overflow(q.x,t.x,&r.x)||__builtin_sub_overflow(q.y,t.y,&r.y);};
 	if(box)return !sub(shift)&&lo.x<=r.x&&r.x<=hi.x&&lo.y<=r.y&&r.y<=hi.y;
-	if(!std::all_of(v.begin(),v.end(),[&](auto&e){return detail::det(e.d,q)>=e.z;}))return false;
+	auto pass=[&](auto&e){return detail::det(e.d,q)>=e.z;};
+	auto i=v.begin();
+	if(!blocks.empty()&&!sub(origin))for(auto&b:blocks){
+	  // Minimize det(d,q-origin) over the block's direction box.
+	  PtI d{r.y<0?b.h.x:b.l.x,r.x<0?b.l.y:b.h.y};
+	  if(detail::det(d,r)<b.z&&!std::all_of(i,i+B,pass))return false;
+	  i+=B;
+	}
+	if(!std::all_of(i,v.end(),pass))return false;
 	for(auto [a,b,t]:w)if(sub(t)||orient(a,b,r)<0)return false;
 	for(auto t:shifts)if(sub(t)||(base.size()<3?!on_segment(r,base.front(),base.back()):point_in_convex_polygon(base,r)==Loc::Outside))return false;
 	return count;
@@ -2179,8 +2208,26 @@ i<base.size();++i){PtR a=base[i],b=base[(i+1)%base.size()],e=b-a;if(!ccw){std::s
 return half_plane_intersection(std::move(h),eps);}
 inline Real similarity_scale_from_point_sets(const Vec<PtR>&a,const Vec<PtR>&b){if(a.size()!=b.size()||a.empty())return Lim<Real>::quiet_NaN();PtR ca{},cb{};for(auto p:a)ca=ca+p;for(auto p:b)cb=cb+p;ca=ca/Real(a.size());cb=cb/Real(b.size());
 Real ra=0,rb=0;for(auto p:a)ra=std::max(ra,distance(p,ca));for(auto p:b)rb=std::max(rb,distance(p,cb));return ra==0?Lim<Real>::quiet_NaN():rb/ra;}
-inline I64 parse_fixed_decimal(const std::string&s,int digits=4){size_t i=0;bool neg=false;if(i<s.size()&&(s[i]=='-'||s[i]=='+')){neg=s[i]=='-';++i;}I64 a=0;while(i<s.size()&&s[i]!='.')a=a*10+(s[i++]-'0');I64 f=0,p=1;if(i<s.size())++i;
-for(int k=0;k<digits;++k){f*=10;if(i<s.size())f+=s[i++]-'0';p*=10;}I64 v=a*p+f;return neg?-v:v;}
+inline I64 parse_fixed_decimal(const std::string&s,int digits=4){
+  auto bad=[](){throw std::invalid_argument("decimal");};
+  if(s.empty()||digits<0)bad();
+  bool neg=s[0]=='-',dot=false,any=false;
+  size_t i=neg||s[0]=='+';
+  I64 v=0;
+  auto add=[&](int x){
+	if(__builtin_mul_overflow(v,10,&v)||__builtin_add_overflow(v,neg?-x:x,&v))throw IntegerOverflow();
+  };
+  for(;i<s.size();++i){
+	if(!dot&&s[i]=='.'){dot=true;continue;}
+	int x=s[i]-'0';
+	if(x<0||x>9)bad();
+	any=true;
+	if(!dot||digits){add(x);if(dot)--digits;}
+  }
+  if(!any)bad();
+  while(v&&digits){add(0);--digits;}
+  return v;
+}
 inline U64 integer_sqrt_floor(U128 x){U64 l=0,r=Lim<U64>::max();while(l<r){U64 m=l+(r-l)/2;if((r-l)&1)++m;if((U128)m*m<=x)l=m;else r=m-1;}return l;}
 namespace detail{
 // Distances on either side of a grid line form two arithmetic progressions.

@@ -135,6 +135,31 @@ int main(){
     region.reset(weak,{{0,0},{1,0}});
     assert(region.contains({2,1})&&!region.contains({l,h}));
 
+    // Complete 64-edge blocks, partial tails and wide edges in one boundary.
+    for(int n:{63,64,65,127,128,129,255,256,257,1024}){
+        Points p,q=qs,t{{0,0},{-1,0},{1,0},{0,1},{0,-1}};
+        for(I64 i=0;i<n;i++){
+            I64 x=i-n/2;
+            p.push_back({x,x*x});
+        }
+        for(auto i:{0,n/4,n/2,n-1}){
+            for(auto a:t)q.push_back(p[i]+a);
+        }
+        check(p,t,q);
+        for(auto& a:p)a=a+PtI{1000000000000LL,-2000000000000LL};
+        check(p,t,{{1000000000000LL,-1999999999999LL},{h,l},{l,h}});
+    }
+    check(dense,{{l,0},{h,0},{0,l},{0,h},{0,0}},qs);
+    // A translated center, a recentered bound or a query offset may overflow.
+    Points corner(140,{h,h});
+    corner.insert(corner.end(),{{-h,0},{0,-h}});
+    corner.resize(200,{h,h});
+    check(corner,{{0,0}},qs);
+    check(corner,{{10,10}},qs);
+    region.reset(dense,{{0,0},{1,0},{2,0},{3,0},{4,0}});
+    region.reset(weak,{{0,0},{1,0}});
+    assert(region.contains({1,0})&&!region.contains({0,0}));
+
     std::mt19937_64 rng(72923);
     for(int i=0;i<530;i++){
         Points p,t,q;
