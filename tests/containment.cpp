@@ -61,11 +61,49 @@ int main(){
         check(repeated,{{0,0}},qs);
         std::rotate(weak.begin(),weak.begin()+1,weak.end());
     }
+    // Switching representations on reset must also clear the old constraints.
+    TranslatedConvexIntersectionI region;
+    assert(!region.contains({0,0})&&!region.edge_count());
+    region.reset({{0,0},{2,0},{0,2}},{{0,0},{1,0}});
+    assert(!region.contains({0,0}));
+    region.reset({{3,2},{3,0},{0,0},{0,2}},{{-1,0}});
+    assert(region.contains({0,0})&&!region.contains({3,1}));
+    region.reset({{2,3}},{{-2,-3}});
+    assert(region.edge_count()==1&&region.contains({0,0})&&!region.contains({0,1}));
+    region.reset({{2,3}},{{0,0},{0,1}});
+    assert(!region.contains({2,3}));
+    region.reset({{0,0},{3,3}},{{1,1},{0,0}});
+    assert(region.edge_count()==2&&region.contains({1,1})&&region.contains({3,3}));
+    assert(!region.contains({0,0})&&!region.contains({4,4})&&!region.contains({1,2}));
+    region.reset({{2,2},{2,2},{2,2}},{{0,0},{0,0}});
+    assert(region.contains({2,2})&&!region.contains({3,2}));
+    region.reset({{0,2},{0,0},{0,5},{0,2}},{{0,-1},{0,0},{0,1},{0,1}});
+    assert(region.edge_count()==4&&region.contains({0,1})&&region.contains({0,4}));
+    assert(!region.contains({0,0})&&!region.contains({0,5})&&!region.contains({1,3}));
+    region.reset({{0,0},{4,0}},{{0,0},{1,0},{1,1},{0,1}});
+    assert(!region.contains({2,0}));
+    region.reset({{l,l},{h,h}},{{l,l},{h,h}});
+    assert(region.contains({-1,-1})&&!region.contains({0,0})&&!region.contains({-2,-2}));
+    region.reset({{h,h}},{{1,1}});
+    assert(!region.contains({l,l}));
+    region.reset({},{{0,0}});
+    assert(!region.contains({0,0})&&!region.edge_count());
+
     Points concave{{l,0},{h,0},{h,3},{0,3},{0,1},{l,1}};
     assert(point_in_polygon(concave,{-1,2})==Loc::Outside);
     assert(point_in_polygon(concave,{1,2})==Loc::Inside);
     assert(point_in_polygon(concave,{-1,1})==Loc::Boundary);
     assert(point_in_polygon(Points{},PtI{})==Loc::Outside);
+    // Test both directions, including local extrema and horizontal edges.
+    Points notch{{0,0},{6,0},{6,5},{4,5},{4,1},{2,1},{2,5},{0,5}};
+    for(int k=0;k<2;k++){
+        for(int x=-1;x<=7;x++)for(int y=-1;y<=6;y++){
+            bool inside=x>0&&x<6&&y>0&&y<5&&(x<2||x>4);
+            bool closed=x>=0&&x<=6&&y>=0&&y<=5&&(x<=2||x>=4||y<=1);
+            assert(point_in_polygon(notch,{x,y})==(inside?Loc::Inside:closed?Loc::Boundary:Loc::Outside));
+        }
+        std::reverse(notch.begin(),notch.end());
+    }
     for(I64 x:{l,l+1,-1LL,0LL,1LL,h-1,h})
         for(I64 y:{l,l+1,-1LL,0LL,1LL,h-1,h})qs.push_back({x,y});
     check({{l,0},{h,0},{h,1},{l,1}},{{0,0}},qs);
@@ -74,21 +112,39 @@ int main(){
     check({{0,l},{h,-1},{0,5}},{{h,l}},{{h,l+5},{h,l+6},{0,0}});
     Points full{{l,l},{h,l},{h,h},{l,h}};
     check(full,{{l,h},{h,l}},qs);
+    for(int i=0;i<4;i++){
+        check(full,{{l,h}},qs);
+        std::rotate(full.begin(),full.begin()+1,full.end());
+    }
+    // A quadrilateral with only two parallel edges is not a box.
+    check({{0,0},{4,0},{3,2},{0,2}},{{1,-1}},qs);
     Points many;
     for(auto a:full)many.insert(many.end(),10,a);
     check(many,qs,qs);
     check(many,Points(8,{1,-1}),qs);
     check(many,{{l,0},{h,0},{0,0},{1,0},{2,0},{3,0},{4,0},{5,0}},qs);
 
+    Points dense;
+    for(auto a:full)dense.insert(dense.end(),64,a);
+    dense.push_back(dense.front());
+    check(dense,{{h,l}},qs);
+    check(dense,{{l,0},{h,0},{0,l},{0,h}},qs);
+    check(dense,Points(16,{0,1}),qs);
+    region.reset(dense,{{0,0}});
+    assert(region.contains({l,h}));
+    region.reset(weak,{{0,0},{1,0}});
+    assert(region.contains({2,1})&&!region.contains({l,h}));
+
     std::mt19937_64 rng(72923);
-    for(int i=0;i<500;i++){
+    for(int i=0;i<530;i++){
         Points p,t,q;
-        for(int j=-24;j<=24;j++)p.push_back({j,j*j});
-        p.push_back({0,700});
+        int r=i>=500?128:24;
+        for(int j=-r;j<=r;j++)p.push_back({j,j*j});
+        p.push_back({0,r*r+124});
         std::rotate(p.begin(),p.begin()+rng()%p.size(),p.end());
         if(i%2)p.push_back(p.front());
-        for(int j=0;j<i%39;j++)t.push_back({I64(rng()%13)-6,I64(rng()%61)-30});
-        for(int j=0;j<40;j++)q.push_back({I64(rng()%55)-27,I64(rng()%800)-50});
+        for(int j=0;j<(i>=500?1+i%5:i%39);j++)t.push_back({I64(rng()%13)-6,I64(rng()%61)-30});
+        for(int j=0;j<40;j++)q.push_back({I64(rng()%(2*r+7))-r-3,I64(rng()%(r*r+224))-50});
         if(!t.empty())for(auto a:p)q.push_back(a+t.front());
         check(p,t,q);
     }

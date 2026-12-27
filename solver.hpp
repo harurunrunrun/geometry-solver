@@ -2058,59 +2058,17 @@ inline I64 lattice_polygon_interior_points(const Vec<PtI>&p){
 }
 
 struct HalfPlaneR{PtR a{},b{};};
-class TranslatedConvexIntersectionI{
-  struct E{PtI d;I128 z;};
-  Vec<E>v;Vec<Arr<PtI,3>>w;
-public:
-  TranslatedConvexIntersectionI()=default;
-  TranslatedConvexIntersectionI(const Vec<PtI>&p,const Vec<PtI>&t){reset(p,t);}
-  void reset(Vec<PtI>p,const Vec<PtI>&t){
-    using detail::det;v.clear();w.clear();
-    if(p.size()<3||t.empty())return;
-    auto [c,s]=detail::shoelace(p);
-    if(c?c<0:s<0)std::reverse(p.begin(),p.end());
-    Vec<PtI>h;if(p.size()>=32&&t.size()>=8)h=convex_hull(t,false);
-    size_t n=h.size(),j=n;
-    v.reserve(p.size());PtI a=p.back();
-    for(auto b:p){
-      PtI d,q=t[0];
-      bool ok=!__builtin_sub_overflow(b.x,a.x,&d.x)&&!__builtin_sub_overflow(b.y,a.y,&d.y);
-      if(n&&(a.x!=b.x||a.y!=b.y)){
-        auto up=[&](size_t k){return detail::edge_cross(a,b,h[j],h[k])>0;};
-        if(j==n){j=0;for(size_t k=1;k<n;++k)if(up(k))j=k;}
-        else while(up((j+1)%n))j=(j+1)%n;
-        q=h[j];
-      }else if(!n&&t.size()>1){
-        if(ok){
-          I128 m=det(d,q);for(auto x:t)if(auto z=det(d,x);z>m){m=z;q=x;}
-        }else for(auto x:t)if(detail::edge_cross(a,b,q,x)>0)q=x;
-      }
-      I128 z;
-      if(ok&&!__builtin_sub_overflow(det(d,q),det(a,b),&z))v.push_back({d,z});
-      else w.push_back({a,b,q});
-      a=b;
-    }
-  }
-  bool contains(const PtI&q)const{
-    if(!std::all_of(v.begin(),v.end(),[&](auto&e){return detail::det(e.d,q)>=e.z;}))return false;
-    for(auto [a,b,t]:w){
-      PtI r;
-      if(__builtin_sub_overflow(q.x,t.x,&r.x)||__builtin_sub_overflow(q.y,t.y,&r.y)||orient(a,b,r)<0)return false;
-    }
-    return edge_count();
-  }
-  size_t edge_count()const{return v.size()+w.size();}
-};
 inline Loc point_in_polygon(const Vec<PtI>&p,const PtI&q){
   if(p.empty())return Loc::Outside;
-  PtI a=p.back();bool in=false;
+  PtI a=p.back();bool in=false,h=a.y>q.y;
   for(auto b:p){
-    if((a.y>q.y)!=(b.y>q.y)){
+    bool k=b.y>q.y;
+    if(h!=k){
       int z=orient(a,b,q);
       if(!z)return Loc::Boundary;
-      in^=(z>0)==(b.y>a.y);
+      in^=(z>0)==k;
     }else if(b.y==q.y&&on_segment(q,a,b))return Loc::Boundary;
-    a=b;
+    a=b;h=k;
   }
   return in?Loc::Inside:Loc::Outside;
 }
@@ -2141,6 +2099,73 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
   int z=orient(p[l],p[r],q);
   return z<0?Loc::Outside:z?Loc::Inside:Loc::Boundary;
 }
+class TranslatedConvexIntersectionI{
+  struct E{PtI d;I128 z;};
+  Vec<E>v;Vec<Arr<PtI,3>>w;
+  Vec<PtI>base,shifts;size_t count=0;
+  PtI lo,hi,shift;bool box=false;
+public:
+  TranslatedConvexIntersectionI()=default;
+  TranslatedConvexIntersectionI(const Vec<PtI>&p,const Vec<PtI>&t){reset(p,t);}
+  void reset(Vec<PtI>p,const Vec<PtI>&t){
+    using detail::det;v.clear();w.clear();
+    base.clear();shifts.clear();box=false;
+    count=t.empty()?0:p.size();
+    if(!count)return;
+    if(count==4&&t.size()==1){
+      auto a=p[0],b=p[1],c=p[2],d=p[3];
+      if((a.y==b.y&&c.y==d.y&&a.x==d.x&&c.x==b.x)||(a.x==b.x&&c.x==d.x&&a.y==d.y&&c.y==b.y)){
+        if(a.x>c.x)std::swap(a.x,c.x);
+        if(a.y>c.y)std::swap(a.y,c.y);
+        lo=a;hi=c;shift=t[0];box=true;return;
+      }
+    }
+    auto [c,s]=detail::shoelace(p);
+    if(!c&&!s){
+      base=convex_hull(std::move(p),false);shifts=convex_hull(t,false);
+      // Three noncollinear shifts cannot share a point on a translated segment.
+      if(shifts.size()>3)shifts.resize(3);
+      return;
+    }
+    if(c?c<0:s<0)std::reverse(p.begin(),p.end());
+    Vec<PtI>h;if(p.size()>=32&&t.size()>=8)h=convex_hull(t,false);
+    size_t n=h.size(),j=n;
+    if(count>=256&&(n?n:t.size())<=4){
+      base=std::move(p);
+      if(n)shifts=std::move(h);else shifts=t;
+      return;
+    }
+    v.reserve(p.size());PtI a=p.back();
+    for(auto b:p){
+      PtI d,q=t[0];
+      bool ok=!__builtin_sub_overflow(b.x,a.x,&d.x)&&!__builtin_sub_overflow(b.y,a.y,&d.y);
+      if(n&&(a.x!=b.x||a.y!=b.y)){
+        auto up=[&](size_t k){return detail::edge_cross(a,b,h[j],h[k])>0;};
+        if(j==n){j=0;for(size_t k=1;k<n;++k)if(up(k))j=k;}
+        else while(up((j+1)%n))j=(j+1)%n;
+        q=h[j];
+      }else if(!n&&t.size()>1){
+        if(ok){
+          I128 m=det(d,q);for(auto x:t)if(auto z=det(d,x);z>m){m=z;q=x;}
+        }else for(auto x:t)if(detail::edge_cross(a,b,q,x)>0)q=x;
+      }
+      I128 z;
+      if(ok&&!__builtin_sub_overflow(det(d,q),det(a,b),&z))v.push_back({d,z});
+      else w.push_back({a,b,q});
+      a=b;
+    }
+  }
+  bool contains(const PtI&q)const{
+    PtI r;
+    auto sub=[&](PtI t){return __builtin_sub_overflow(q.x,t.x,&r.x)||__builtin_sub_overflow(q.y,t.y,&r.y);};
+    if(box)return !sub(shift)&&lo.x<=r.x&&r.x<=hi.x&&lo.y<=r.y&&r.y<=hi.y;
+    if(!std::all_of(v.begin(),v.end(),[&](auto&e){return detail::det(e.d,q)>=e.z;}))return false;
+    for(auto [a,b,t]:w)if(sub(t)||orient(a,b,r)<0)return false;
+    for(auto t:shifts)if(sub(t)||(base.size()<3?!on_segment(r,base.front(),base.back()):point_in_convex_polygon(base,r)==Loc::Outside))return false;
+    return count;
+  }
+  size_t edge_count()const{return count;}
+};
 inline bool is_convex_polygon(const Vec<PtI>&p){if(p.size()<3)return false;int s=0;for(size_t i=0;i<p.size();++i){int z=orient(p[i],p[(i+1)%p.size()],p[(i+2)%p.size()]);if(!z)continue;if(s&&s!=z)return false;s=z;}return s!=0;}
 inline Vec<PtR> half_plane_intersection(Vec<HalfPlaneR>h,Real eps=1e-12L){auto d=[](const HalfPlaneR&x){return x.b-x.a;};auto ang=[&](const HalfPlaneR&x){PtR v=d(x);return std::atan2(v.y,v.x);};
 std::sort(h.begin(),h.end(),[&](const HalfPlaneR&x,const HalfPlaneR&y){Real ax=ang(x),ay=ang(y);if(fabs(ax-ay)>eps)return ax<ay;return cross(d(x),y.a-x.a)>0;});Vec<HalfPlaneR>u;for(auto x:h){if(norm2(d(x))<=eps)continue;

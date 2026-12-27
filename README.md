@@ -42,7 +42,7 @@ int main() {
 - `python3 tests/compare.py 8a89fe8 --packing` は、各1,024点の乱数点、格子点、円周を整数に丸めた点、共線点、離れた二群、重複点で三中心の最小二乗距離の最大値を比較する。入力生成を除き、KD木の構築を含めて測定する。
 - `python3 tests/compare.py 82771f1 --directions` は、KD木の構築・矩形検索、三点の向き、最近点の方向確率、最大角、二群に分かれた点の三中心探索を比較する。三中心探索は横に離れた65,536点と縦に離れた8,192点を使い、木の構築を含める。実数の比較には有効数字12桁の集計値を使う。
 - `python3 tests/compare.py 45143cf --pick` は、放物線、階段状の輪郭、不規則な折れ線を閉じた約10万頂点の格子多角形で符号付き面積の2倍、境界格子点数、内部格子点数を比較する。同じコミットと `--directions` で、全点が同じ位置にある場合のKD木構築と、整列済みの入力を含む方向確率の計算も比較できる。
-- `python3 tests/compare.py 528cbc8 --containment` は、円周上を整数に丸めた4,096頂点と8,192個の平行移動ベクトルを使い、共通部分の判定器の構築と照会を分けて測る。一般多角形・凸多角形の位置判定は同じ2,000点で比較する。小規模な入力の構築も測定する。
+- `python3 tests/compare.py d09ec5a --containment` は、円周上を整数に丸めた4,096頂点と8,192個の平行移動ベクトルを使い、共通部分の判定器の構築と照会を分けて測る。一般多角形・凸多角形の位置判定は同じ2,000点で比較する。移動が1個・4個の場合は構築50回と照会2,000点を別々に測り、軸に平行な長方形でも構築2,000回と照会2,000点を測る。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -637,7 +637,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | 型 | 内容 |
 |---|---|
 | `HalfPlaneR` | 有向直線 `a→b` の左側を含む半平面。 |
-| `TranslatedConvexIntersectionI` | 同一の整数凸多角形を複数平行移動した図形群の共通部分を、境界を含む辺ごとの半平面として保持する。 |
+| `TranslatedConvexIntersectionI` | 整数座標の凸多角形・線分・点を平行移動した図形群の共通部分を境界込みで判定する。 |
 
 | API | 内容 |
 |---|---|
@@ -648,10 +648,10 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `convex_polygon_intersection(a, b, eps)` | 二つの反時計回り凸多角形の共通部分を返す。 |
 | `half_plane_intersection(half_planes, eps)` | 半平面群の有界な共通部分を多角形として返す。 |
 | `intersection_of_translated_convex_polygons(base, translations, eps)` | 同じ実数凸多角形を複数平行移動した図形の共通部分を返す。 |
-| `TranslatedConvexIntersectionI(base, translations)` | 整数凸多角形群の共通部分判定器を構築する。入力多角形は凸であること。 |
-| `TranslatedConvexIntersectionI::reset(base, translations)` | 判定器を再構築する。時計回り入力は内部で反転する。 |
-| `TranslatedConvexIntersectionI::contains(point)` | 点がすべての平行移動凸多角形に含まれるか整数演算で厳密に判定する。境界を含む。 |
-| `TranslatedConvexIntersectionI::edge_count()` | 判定に使用する辺数を返す。 |
+| `TranslatedConvexIntersectionI(base, translations)` | 整数座標の凸図形群の共通部分判定器を構築する。 |
+| `TranslatedConvexIntersectionI::reset(base, translations)` | 判定器を再構築する。時計回りの入力にも対応する。 |
+| `TranslatedConvexIntersectionI::contains(point)` | 点が平行移動後のすべての凸図形に含まれるか整数演算で厳密に判定する。境界を含む。 |
+| `TranslatedConvexIntersectionI::edge_count()` | 元の頂点列の長さを返す。移動ベクトル列が空なら0。 |
 | `minkowski_sum_convex(a, b)` | 各点集合の凸包のミンコフスキー和を反時計回りの頂点列で返す。整数版と実数版がある。 |
 | `convex_layers_count(points)` | 凸包を外側から取り除いた層数を返す。境界上の点は同じ層として除く。 |
 | `convex_polygons_disjoint(a, b, allow_touch, eps)` | 二つの凸多角形が分離しているかを返す。`allow_touch=true` なら境界での接触を許す。 |
@@ -673,9 +673,16 @@ bool edge = common.contains({2,1}); // true
 bool outside = common.contains({1,1}); // false
 ```
 
-`TranslatedConvexIntersectionI` には面積が0でない凸多角形を周回順に渡す。上の例の共通部分は x が2以上4以下、y が1以上3以下の長方形になる。元の図形も含める場合は移動ベクトルに (0,0) を加える。空の移動ベクトル列では `contains` は常に `false` を返す。
+`TranslatedConvexIntersectionI` には凸多角形の頂点を周回順に渡す。上の例の共通部分は x が2以上4以下、y が1以上3以下の長方形になる。元の図形も含める場合は移動ベクトルに (0,0) を加える。頂点列か移動ベクトル列が空なら `contains` は常に `false` を返す。
 
-辺数を N、移動ベクトル数を M とする。N が32以上かつ M が8以上なら、移動ベクトルの凸包を作り、各辺の条件が最も厳しくなる頂点を凸包に沿って順に求める。構築時間は `O(N + M log M)`、補助領域は `O(N + M)`。それ以外では各辺で全移動ベクトルを調べる。構築後の照会は最悪 `O(N)`。
+頂点がすべて同じなら点、一直線上なら両端を含む線分として扱う。例えば `gs::TranslatedConvexIntersectionI segment({{0,0},{3,3}}, {{0,0},{1,1}});` の共通部分は (1,1) から (3,3) までで、(4,4) は含まない。
+
+頂点数を N、移動ベクトル数を M とする。
+
+- 点・線分では両方の点列の凸包を求める。移動ベクトルの凸包に3頂点以上あれば、同一直線上にない3個の移動だけで共通部分が空と判定できる。構築は `O(N log N + M log M)`、照会は `O(1)`。
+- 面積が正の図形では、N が32以上かつ M が8以上なら移動ベクトルを凸包の頂点に絞る。構築は `O(N + M log M)`、補助領域は `O(N + M)`。
+- N が256以上で調べる移動が4個以下なら、照会点を逆移動して凸多角形内の位置を二分探索する。照会は上記の重複数 K に対して `O(K + log N)`。軸に平行な長方形の4頂点と移動1個の場合は座標範囲を直接調べる。
+- それ以外では辺ごとに最も厳しい半平面を保持する。移動ベクトルの凸包を作った場合は、その頂点を周回順に調べる。照会は最悪 `O(N)`。
 
 入力の座標と移動量には `long long` 全域を使える。辺の差が64ビット、または半平面の定数が符号付き128ビットに収まらない場合は、該当する移動を照会点から差し引いて元の辺との向きを判定する。逆移動後の点が座標範囲外なら元の凸多角形に含まれないため、共通部分の外側と判定できる。
 

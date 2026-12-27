@@ -28,6 +28,21 @@ int main(){
     bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
     bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});
+    for(int m:{1,4}){
+        Points few(shifts.begin(),shifts.begin()+m);
+        bench(m==1?"one build":"four build",[&]{
+            size_t s=0;
+            for(int i=0;i<50;i++){t.reset(p,few);s+=t.edge_count();}
+            return s;
+        });
+        bench(m==1?"one mixed":"four mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
+    }
     bench("small build",[&]{size_t s=0;for(auto x:q){t.reset({{0,0},{5,0},{5,4},{0,4}},{x});s+=t.edge_count();}return s;});
+    t.reset({{0,0},{5,0},{5,4},{0,4}},{{1,1}});
+    bench("small mixed",[&]{
+        int s=0;
+        for(auto x:q)s+=t.contains({x.x%8,x.y%7});
+        return s;
+    });
     bench("small base",[&]{t.reset({{0,0},{5,0},{5,4},{0,4}},shifts);return t.edge_count();});
 }
