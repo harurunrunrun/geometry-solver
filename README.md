@@ -35,6 +35,7 @@ int main() {
 - `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、最近点対、20万点に対する長方形集計（20万件・4件）、400点の三角形分類（乱数点・格子点・共線点）を比較する。入力生成は計測に含めない。
+- `python3 tests/compare.py 0227e13 --extrema` は最大マンハッタン距離（2次元10万点・8次元2,000点・14次元128点）と、放物線上および円周上の600点から選ぶ三角形・四角形の最大面積を比較する。円周上の座標は整数に丸める。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -648,6 +649,8 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `maximum_triangle_area2(points)` | 点集合から選ぶ三角形の最大面積の2倍を `__int128` で返す。 |
 | `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h とすると、計算量は O(n log n + h²)。 |
 
+両方の最大面積関数は、符号付き64ビット整数の座標全域に対応する。面積の2倍が符号付き128ビット整数の上限を超えると `std::overflow_error` を送出する。例えば、x 座標の両端が `LLONG_MIN` と `LLONG_MAX` で高さ1の長方形の4頂点を渡すと、最大三角形の面積の2倍は `2^64 - 1`、最大四角形の面積の2倍は `2^65 - 2` となる。
+
 #### 動的凸包
 
 | API | 内容 |
@@ -739,7 +742,7 @@ Real distance_between_convex_polygons(
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
 | `maximum_weight_on_line(points, weights)` | 一直線上にある点の重み和の最大値を返す。空集合を許すため結果は0未満にならない。 |
 | `minimum_collinear_segment_cover(segments)` | 同一直線上で重なる線分を併合したときの最小線分数を返す。 |
-| `farthest_manhattan_distance(points)` | 同じ次元の整数点集合について、最大L1距離を `O(N 2^d)` で返す。 |
+| `farthest_manhattan_distance(points)` | 同じ次元の整数点集合の最大マンハッタン距離を返す。点数 N、次元数 d（正）に対し、時間は `O(N min(2^d, N d))`。63次元以上にも対応する。 |
 | `TriangleTypeCounts` | `acute`, `right`, `obtuse`, `degenerate` に三角形の個数を保持する。 |
 | `count_triangle_types(points)` | 整数点集合から選ぶ全三点組を鋭角・直角・鈍角・退化に分類する。計算量は `O(N^2 log N)`。 |
 | `maximum_angle_radians(points)` | 点集合から選ぶ三点で作れる最大角をラジアンで返す。整数点版と実数点版がある。 |
@@ -750,6 +753,18 @@ Real distance_between_convex_polygons(
 `count_triangle_types` は同一座標に複数の点がある場合も扱う。同一座標を二点以上含む組と、共線な三点組は `degenerate` に数える。全点が一直線上にある場合は `O(N)` で判定する。いずれかの分類の個数が `long long` の上限を超えると `std::overflow_error` を送出する。
 
 `minimum_kth_weighted_distance` とは異なり、この節の点集合アルゴリズムは、特記がない限り入力点そのものを対象とする。
+
+#### 高次元の最大マンハッタン距離
+
+`farthest_manhattan_distance` は、符号付き座標和の最大値と最小値の差を調べる方法と、全点対を調べる方法を入力の大きさに応じて切り替える。前者では符号を一つずつ反転して和を更新し、符号をすべて逆にした重複を除く。補助領域は前者が `O(2^d)`、後者が `O(1)`。63次元以上では常に全点対を調べるため、点数が多いと時間がかかる。
+
+```cpp
+std::vector<std::vector<long long>> p(2, std::vector<long long>(64, 1));
+p[0][0] = 6;
+auto distance = gs::farthest_manhattan_distance(p); // 5
+```
+
+空集合・1点・全点が0次元の場合は0を返す。次元数が一致しない場合は `std::invalid_argument`、距離が `long long` の上限を超える場合は `std::overflow_error` を送出する。
 
 #### 距離の種類による集計の違い
 

@@ -16,7 +16,7 @@ def measure(exe):
     return rows
 
 
-def compare(base, mode, tmp, spatial=False, lattice=False):
+def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -28,6 +28,8 @@ def compare(base, mode, tmp, spatial=False, lattice=False):
     source = root / "tests" / ("spatial.cpp" if spatial else "benchmark.cpp")
     if lattice:
         source = root / "tests/lattice_benchmark.cpp"
+    if extrema:
+        source = root / "tests/extrema_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
     for exe, include in zip(programs, (tmp, root)):
         subprocess.run(
@@ -54,6 +56,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--lattice", action="store_true", help="time lattice counts and distance bounds")
     group.add_argument("--spatial", action="store_true", help="time closest pairs and range counts")
+    group.add_argument("--extrema", action="store_true", help="time L1 diameter and maximum areas")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.extrema)
