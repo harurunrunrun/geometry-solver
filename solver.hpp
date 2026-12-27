@@ -2153,30 +2153,59 @@ class TranslatedConvexIntersectionI{
 	  l.y=std::min(l.y,a.y);h.y=std::max(h.y,b.y);
 	  z=std::max(z,t);
 	}
-	bool covers(PtI r)const{
-	  return detail::det({r.y<0?h.x:l.x,r.x<0?l.y:h.y},r)>=z;
+	bool covers(PtI r,bool strict)const{
+	  auto v=detail::det({r.y<0?h.x:l.x,r.x<0?l.y:h.y},r);
+	  return strict?v>z:v>=z;
 	}
   }all;
   static constexpr size_t B=64;
   Vec<Block>blocks;PtI origin;
   Vec<E>v;Vec<Arr<PtI,3>>w;
   Vec<PtI>base,shifts;size_t count=0;
-  PtI lo,hi,shift;bool box=false;
+  Vec2<I128>lo,hi;bool box=false;
 public:
   TranslatedConvexIntersectionI()=default;
   TranslatedConvexIntersectionI(const Vec<PtI>&p,const Vec<PtI>&t){reset(p,t);}
   void reset(Vec<PtI>p,const Vec<PtI>&t){
-	using detail::det;v.clear();w.clear();blocks.clear();
-	base.clear();shifts.clear();box=false;
+	v.clear();w.clear();blocks.clear();base.clear();shifts.clear();
 	count=t.empty()?0:p.size();
+	box=false;
 	if(!count)return;
-	if(count==4&&t.size()==1){
+	if(count==4){
 	  auto a=p[0],b=p[1],c=p[2],d=p[3];
 	  if((a.y==b.y&&c.y==d.y&&a.x==d.x&&c.x==b.x)||(a.x==b.x&&c.x==d.x&&a.y==d.y&&c.y==b.y)){
 		if(a.x>c.x)std::swap(a.x,c.x);
 		if(a.y>c.y)std::swap(a.y,c.y);
-		lo=a;hi=c;shift=t[0];box=true;return;
+		return rectangle(a,c,t);
 	  }
+	}
+	build(p,t);
+  }
+private:
+  void rectangle(PtI a,PtI c,const Vec<PtI>&t){
+	auto l=t[0],h=l;
+	for(size_t i=1;i<t.size();++i){
+	  auto u=t[i];
+	  l.x=std::min(l.x,u.x);h.x=std::max(h.x,u.x);
+	  l.y=std::min(l.y,u.y);h.y=std::max(h.y,u.y);
+	}
+	lo={I128(a.x)+h.x,I128(a.y)+h.y};
+	hi={I128(c.x)+l.x,I128(c.y)+l.y};
+	box=true;
+  }
+  void build(Vec<PtI>&p,const Vec<PtI>&t){
+	using detail::det;
+	auto l=p.back(),r=l,prev=l;
+	box=true;
+	for(auto u:p){
+	  if(prev.x!=u.x&&prev.y!=u.y){box=false;break;}
+	  l.x=std::min(l.x,u.x);r.x=std::max(r.x,u.x);
+	  l.y=std::min(l.y,u.y);r.y=std::max(r.y,u.y);
+	  prev=u;
+	}
+	if(box)return rectangle(l,r,t);
+	if(count>=256&&t.size()<=4&&orient(p[0],p[1],p[2])){
+	  base=std::move(p);shifts=t;return;
 	}
 	auto [c,s]=detail::shoelace(p);
 	if(!c&&!s){
@@ -2195,14 +2224,15 @@ public:
 	}
 	v.reserve(p.size());PtI a=p.back();
 	for(auto b:p){
+	  if(a.x==b.x&&a.y==b.y)continue;
 	  PtI d,q=t[0];
 	  bool ok=!__builtin_sub_overflow(b.x,a.x,&d.x)&&!__builtin_sub_overflow(b.y,a.y,&d.y);
-	  if(n&&(a.x!=b.x||a.y!=b.y)){
+	  if(n){
 		auto up=[&](size_t k){return detail::edge_cross(a,b,h[j],h[k])>0;};
 		if(j==n){j=0;for(size_t k=1;k<n;++k)if(up(k))j=k;}
 		else while(up((j+1)%n))j=(j+1)%n;
 		q=h[j];
-	  }else if(!n&&t.size()>1){
+	  }else if(t.size()>1){
 		if(ok){
 		  I128 m=det(d,q);for(auto x:t)if(auto z=det(d,x);z>m){m=z;q=x;}
 		}else for(auto x:t)if(detail::edge_cross(a,b,q,x)>0)q=x;
@@ -2231,25 +2261,39 @@ public:
 	  if(end==i+B)blocks.push_back(b);
 	}
   }
-  bool contains(const PtI&q)const{
+  template<bool classify>Loc query(const PtI&q)const{
+	if(!count)return Loc::Outside;
+	Loc state=Loc::Inside;
+	auto ge=[&](I128 x,I128 y){
+	  if(classify&&x==y)state=Loc::Boundary;
+	  return x>=y;
+	};
+	if(box)return ge(q.x,lo.x)&&ge(q.y,lo.y)&&ge(hi.x,q.x)&&ge(hi.y,q.y)?state:Loc::Outside;
 	PtI r;
 	auto sub=[&](PtI t){return __builtin_sub_overflow(q.x,t.x,&r.x)||__builtin_sub_overflow(q.y,t.y,&r.y);};
-	if(box)return !sub(shift)&&lo.x<=r.x&&r.x<=hi.x&&lo.y<=r.y&&r.y<=hi.y;
-	auto pass=[&](auto&e){return detail::det(e.d,q)>=e.z;};
+	auto pass=[&](auto&e){return ge(detail::det(e.d,q),e.z);};
 	auto i=v.begin();
 	if(!blocks.empty()&&!sub(origin)){
-	  // The global bound includes the tail but excludes wide edges in w.
-	  if(all.covers(r))i=v.end();
+	  // Equality can be a boundary hit. Only skip strict bounds for classification.
+	  if(all.covers(r,classify))i=v.end();
 	  else for(auto&b:blocks){
-		if(!b.covers(r)&&!std::all_of(i,i+B,pass))return false;
+		if(!b.covers(r,classify)&&!std::all_of(i,i+B,pass))return Loc::Outside;
 		i+=B;
 	  }
 	}
-	if(!std::all_of(i,v.end(),pass))return false;
-	for(auto [a,b,t]:w)if(sub(t)||orient(a,b,r)<0)return false;
-	for(auto t:shifts)if(sub(t)||(base.size()<3?!on_segment(r,base.front(),base.back()):point_in_convex_polygon(base,r)==Loc::Outside))return false;
-	return count;
+	if(!std::all_of(i,v.end(),pass))return Loc::Outside;
+	for(auto [a,b,t]:w)if(sub(t)||!ge(orient(a,b,r),0))return Loc::Outside;
+	for(auto t:shifts){
+	  if(sub(t))return Loc::Outside;
+	  auto loc=point_in_convex_polygon(base,r);
+	  if(loc==Loc::Outside)return loc;
+	  if(classify&&loc==Loc::Boundary)state=loc;
+	}
+	return state;
   }
+public:
+  Loc locate(const PtI&q)const{return query<true>(q);}
+  bool contains(const PtI&q)const{return query<false>(q)!=Loc::Outside;}
   size_t edge_count()const{return count;}
 };
 inline bool is_convex_polygon(const Vec<PtI>&p){return detail::cycle(p,false);}

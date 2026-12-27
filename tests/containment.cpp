@@ -20,13 +20,16 @@ static Loc reference(const Points& p,PtI q){
     return touch?Loc::Boundary:Loc::Inside;
 }
 
-static bool translated(const Points& p,const Points& t,PtI q){
+static Loc translated(const Points& p,const Points& t,PtI q){
+    Loc answer=t.empty()?Loc::Outside:Loc::Inside;
     for(auto a:t){
         I128 x=I128(q.x)-a.x,y=I128(q.y)-a.y;
-        if(x<LLONG_MIN||x>LLONG_MAX||y<LLONG_MIN||y>LLONG_MAX)return false;
-        if(reference(p,{I64(x),I64(y)})==Loc::Outside)return false;
+        if(x<LLONG_MIN||x>LLONG_MAX||y<LLONG_MIN||y>LLONG_MAX)return Loc::Outside;
+        auto loc=reference(p,{I64(x),I64(y)});
+        if(loc==Loc::Outside)return loc;
+        if(loc==Loc::Boundary)answer=loc;
     }
-    return !t.empty();
+    return answer;
 }
 
 static void check(const Points& p,const Points& t,const Points& queries){
@@ -42,13 +45,15 @@ static void check(const Points& p,const Points& t,const Points& queries){
         assert(point_in_convex_polygon(p,q)==loc);
         assert(point_in_convex_polygon(rev,q)==loc);
         auto expected=translated(p,t,q);
-        assert(test.contains(q)==expected);
-        assert(back.contains(q)==expected);
+        assert(test.locate(q)==expected);
+        assert(back.locate(q)==expected);
+        assert(test.contains(q)==(expected!=Loc::Outside));
+        assert(back.contains(q)==(expected!=Loc::Outside));
     }
     test.reset(p,{});
-    assert(!test.contains({0,0})&&!test.edge_count());
+    assert(test.locate({0,0})==Loc::Outside&&!test.contains({0,0})&&!test.edge_count());
     test.reset({},t);
-    assert(!test.contains({0,0})&&!test.edge_count());
+    assert(test.locate({0,0})==Loc::Outside&&!test.contains({0,0})&&!test.edge_count());
 }
 
 static void dynamic(const Points& stream,const Points& queries){
@@ -132,9 +137,11 @@ int main(){
     assert(region.contains({0,0})&&!region.contains({3,1}));
     region.reset({{2,3}},{{-2,-3}});
     assert(region.edge_count()==1&&region.contains({0,0})&&!region.contains({0,1}));
+    assert(region.locate({0,0})==Loc::Boundary);
     region.reset({{2,3}},{{0,0},{0,1}});
     assert(!region.contains({2,3}));
     region.reset({{0,0},{3,3}},{{1,1},{0,0}});
+    assert(region.locate({2,2})==Loc::Boundary);
     assert(region.edge_count()==2&&region.contains({1,1})&&region.contains({3,3}));
     assert(!region.contains({0,0})&&!region.contains({4,4})&&!region.contains({1,2}));
     region.reset({{2,2},{2,2},{2,2}},{{0,0},{0,0}});
@@ -179,6 +186,16 @@ int main(){
     }
     check({{l,0},{h,0},{h,1},{l,1}},{{0,0}},qs);
     check({{l,-1},{h,0},{h,4},{l,3}},{{l,0},{0,0}},qs);
+    // Intersections with positive area, a segment, a single point or no points.
+    Points rect{{0,0},{4,0},{4,3},{0,3}};
+    for(auto v:Points{{2,1},{4,0},{4,3},{5,3}})check(rect,{{0,0},v},qs);
+    check(rect,{{0,0},{2,-1},{-1,1}},qs);
+    check(rect,{{h,h}},qs);
+    region.reset({{l,l},{h,l},{h,h},{l,h}},{{1,1},{2,2}});
+    assert(region.locate({h,h})==Loc::Inside);
+    region.reset({{l,l},{h,l},{h,h},{l,h}},{{-1,-1},{-2,-2}});
+    assert(region.locate({l,l})==Loc::Inside);
+    check({{0,0},{3,0},{3,0},{0,3},{0,0}},{{0,0}},qs);
     // A translated half-plane constant below the signed 128-bit minimum.
     check({{0,l},{h,-1},{0,5}},{{h,l}},{{h,l+5},{h,l+6},{0,0}});
     Points full{{l,l},{h,l},{h,h},{l,h}};
@@ -206,7 +223,16 @@ int main(){
     region.reset(weak,{{0,0},{1,0}});
     assert(region.contains({2,1})&&!region.contains({l,h}));
 
-    // A successful global test must still respect the tail and wide edges.
+    // Equality in the all-edge bound or a partial block must retain boundary hits.
+    Points ridge;
+    for(int i=0;i<=64;i++)ridge.push_back({i,0});
+    ridge.push_back({32,32});
+    check(ridge,{{0,0}},{{33,0},{33,1},{33,-1},{32,32},{64,0}});
+    Points sloped;
+    for(int i=0;i<=64;i++)sloped.push_back({I64(l+(I128(h)-l)*i/64),0});
+    sloped.insert(sloped.end(),{{h,2},{l,3}});
+    check(sloped,{{0,0}},qs);
+    check(sloped,{{0,0},{0,1}},qs);
     Points tail(65,{0,0});
     tail.insert(tail.end(),{{4,0},{0,4},{0,0}});
     check(tail,{{0,0}},qs);

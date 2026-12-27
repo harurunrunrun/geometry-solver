@@ -1,12 +1,20 @@
 #include "solver.hpp"
 #include <chrono>
+#include <ctime>
 #include <random>
 using namespace gs;
 template<class F>void bench(const char* name,F run){
+#ifdef GS_BENCH_CPU
+    auto start=std::clock();
+    auto result=run();
+    auto elapsed=double(std::clock()-start)*1e6/CLOCKS_PER_SEC;
+#else
     auto start=std::chrono::steady_clock::now();
     auto result=run();
     auto dt=std::chrono::steady_clock::now()-start;
-    std::cout<<name<<"  "<<std::chrono::duration<double,std::micro>(dt).count()<<" us/case  checksum="<<result<<std::endl;
+    auto elapsed=std::chrono::duration<double,std::micro>(dt).count();
+#endif
+    std::cout<<name<<"  "<<elapsed<<" us/case  checksum="<<result<<std::endl;
 }
 using Points=Vec<PtI>;
 static Points circle(int n,I64 r){
@@ -83,5 +91,16 @@ int main(){
         for(I64 i=-25000;i<25000;i++)dyn.add({i,i*i});
         return dyn.upper_size()+dyn.lower_size();
     });
+    Points rect{{-1000000000,-1000000000},{1000000000,-1000000000},
+                {1000000000,1000000000},{-1000000000,1000000000}};
+    bench("box build",[&]{
+        size_t s=0;
+        for(int i=0;i<50;i++){
+            t.reset(rect,shifts);
+            s+=t.contains(q[i]);
+        }
+        return s;
+    });
+    bench("box mixed",[&]{int s=0;for(auto x:cloud)s+=t.contains({x.x*1200,x.y*1200});return s;});
     bench("small base",[&]{t.reset({{0,0},{5,0},{5,4},{0,4}},shifts);return t.edge_count();});
 }

@@ -16,7 +16,7 @@ def measure(exe):
     return rows
 
 
-def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds=False, minkowski=False, lines=False, packing=False, directions=False, pick=False, containment=False):
+def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds=False, minkowski=False, lines=False, packing=False, directions=False, pick=False, containment=False, cpu=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -44,6 +44,8 @@ def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds
         source = root / "tests" / "pick_benchmark.cpp"
     if containment:
         source = root / "tests" / "containment_benchmark.cpp"
+        if cpu:
+            flags.append("-DGS_BENCH_CPU")
     programs = [tmp / "before", tmp / "after"]
     for exe, include in zip(programs, (tmp, root)):
         subprocess.run(
@@ -52,7 +54,7 @@ def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds
         )
     samples = {}
     checksums = {}
-    for trial in range(7):
+    for trial in range(21 if cpu else 7):
         for i in ((0, 1) if trial % 2 == 0 else (1, 0)):
             for case, (time, checksum) in measure(programs[i]).items():
                 if checksums.setdefault(case, checksum) != checksum:
@@ -60,7 +62,8 @@ def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds
                 samples.setdefault(case, ([], []))[i].append(time)
     for case, pair in samples.items():
         old, new = map(median, pair)
-        print(f"{case:26} {old:9.3f} -> {new:9.3f} us/case   {old/new:6.2f}x")
+        speed = f"{old/new:6.2f}x" if old and new else "below timer resolution"
+        print(f"{case:26} {old:9.3f} -> {new:9.3f} us/case   {speed}")
 
 
 if __name__ == "__main__":
@@ -78,6 +81,9 @@ if __name__ == "__main__":
     group.add_argument("--directions", action="store_true", help="time angles, probabilities and clustered KD-tree searches")
     group.add_argument("--pick", action="store_true", help="time signed area and lattice polygon counts")
     group.add_argument("--containment", action="store_true", help="time polygon and translated-intersection tests")
+    parser.add_argument("--cpu", action="store_true", help="use 21 CPU-time samples with --containment")
     args = parser.parse_args()
+    if args.cpu and not args.containment:
+        parser.error("--cpu requires --containment")
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.extrema, args.bounds, args.minkowski, args.lines, args.packing, args.directions, args.pick, args.containment)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.extrema, args.bounds, args.minkowski, args.lines, args.packing, args.directions, args.pick, args.containment, args.cpu)
