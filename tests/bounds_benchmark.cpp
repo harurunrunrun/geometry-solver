@@ -31,6 +31,11 @@ int main() {
     };
     for (int i=0; i<1000; ++i) points.push_back({Real(i),Real(i*i)});
     bounds("parabola 1k");
+    measure("signed area 1k", [&] { return polygon_area2(points); });
+    measure("centroid 1k", [&] { auto c=polygon_centroid(points); return c.x+c.y; });
+    for (auto& q : points) q=q+PointR{10000,10000};
+    measure("moved area 1k", [&] { return polygon_area2(points); });
+    measure("moved centroid 1k", [&] { auto c=polygon_centroid(points); return c.x+c.y; });
     points.clear();
     for (int i=0; i<1600; ++i) {
         Real t = i*std::acos(-1.L)/800;

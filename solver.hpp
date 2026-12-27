@@ -1813,7 +1813,18 @@ return std::min(std::min(point_segment_distance(a,c,d),point_segment_distance(b,
 inline IntersectionResult<PtR> segment_segment_intersection(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real eps=1e-12L){auto r=line_line_intersection(a,b,c,d,eps);
 if(r.kind==Ik::One){if(point_segment_distance(r.first,a,b)<=eps&&point_segment_distance(r.first,c,d)<=eps)return r;return{Ik::None,{},{}};}if(r.kind==Ik::Infinite&&segments_intersect(a,b,c,d,eps))return r;
 return r.kind==Ik::Degenerate?r:IntersectionResult<PtR>{Ik::None,{},{}};}
-inline Real polygon_area2(const Vec<PtR>&p){Real s=0;for(size_t i=0;i<p.size();++i)s+=cross(p[i],p[(i+1)%p.size()]);return s;}
+namespace detail{inline PtR anchor(const Vec<PtR>&p){
+  // Avoid anchoring a short edge at a distant outlier.
+  auto o=&p[0];Real d=fabs(o->x)+fabs(o->y);
+  if(d)for(auto&q:p){Real t=fabs(q.x)+fabs(q.y);if(t<d){d=t;o=&q;}}
+  return *o;
+}}
+inline Real polygon_area2(const Vec<PtR>&p){
+  if(p.size()<3)return 0;
+  Real s=0;auto o=detail::anchor(p),u=p.back()-o;
+  for(auto&q:p){auto v=q-o;s+=cross(u,v);u=v;}
+  return s;
+}
 inline Real polygon_area(const Vec<PtR>&p){return fabs(polygon_area2(p))/2;}
 inline bool is_convex_polygon(const Vec<PtR>&p,Real eps=1e-12L){if(p.size()<3)return false;int sg=0;for(size_t i=0;i<p.size();++i){Real c=cross(p[(i+1)%p.size()]-p[i],p[(i+2)%p.size()]-p[(i+1)%p.size()]);if(fabs(c)<=eps)continue;int q=c>0?1:-1;
 if(sg&&sg!=q)return false;sg=q;}return sg!=0;}
@@ -2135,7 +2146,7 @@ inline Loc point_in_polygon(const Vec<PtI>&p,const PtI&q){
   }
   return in?Loc::Inside:Loc::Outside;
 }
-inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
+namespace detail{template<bool reuse>Loc fan(const Vec<PtI>&v,const PtI&q,size_t&h){
   auto p=v.data();size_t n=v.size();
   auto eq=[&](PtI a){return a.x==p->x&&a.y==p->y;};
   while(n>2&&eq(p[1]))++p,--n;
@@ -2170,18 +2181,27 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
   PtI d;
   if(!__builtin_sub_overflow(q.x,o.x,&d.x)&&!__builtin_sub_overflow(q.y,o.y,&d.y)){
 	I128 t=detail::det(o,d);
+	auto left=[&](size_t i){auto z=detail::det(p[i],d);return s>0?z>=t:z<=t;};
+	// Recheck the previous sector before narrowing the search.
+	if(reuse&&h){
+	  if(!left(h))r=h;
+	  else if(!left(h+1)){l=h;r=h+1;}
+	  else l=h+1;
+	}
 	while(r-l>1){
 	  size_t m=(l+r)/2;
-	  auto z=detail::det(p[m],d);
-	  if(s>0?z>=t:z<=t)l=m;else r=m;
+	  if(left(m))l=m;else r=m;
 	}
   }else while(r-l>1){
 	size_t m=(l+r)/2;
 	if(s*orient(o,p[m],q)>=0)l=m;else r=m;
   }
+  if(reuse)h=l;
   int z=s*orient(p[l],p[r],q);
   return z<0?Loc::Outside:z?Loc::Inside:Loc::Boundary;
 }
+}
+inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){size_t h=0;return detail::fan<false>(v,q,h);}
 class TranslatedConvexIntersectionI{
   struct E{PtI d;I128 z;};
   struct Block{
@@ -2283,9 +2303,10 @@ private:
 	if(v.size()<B)return;
 	auto mid=[](I64 a,I64 b){return I64((I128(a)+b)/2);};
 	// Recenter the bounds only. Unrepresentable offsets use the original tests.
-	auto b=p[p.size()/2];a=p.front();
-	if(__builtin_add_overflow(mid(a.x,b.x),t[0].x,&origin.x)||
-	   __builtin_add_overflow(mid(a.y,b.y),t[0].y,&origin.y))return;
+	auto b=p[p.size()/2],m=t[0];a=p.front();
+	if(n)m={mid(h[0].x,h[n/2].x),mid(h[0].y,h[n/2].y)};
+	if(__builtin_add_overflow(mid(a.x,b.x),m.x,&origin.x)||
+	   __builtin_add_overflow(mid(a.y,b.y),m.y,&origin.y))return;
 	all={};
 	for(size_t i=0;i<v.size();i+=B){
 	  Block b{v[i].d,v[i].d};
@@ -2326,9 +2347,10 @@ private:
 	}
 	if(!std::all_of(i,v.end(),pass))return Loc::Outside;
 	for(auto [a,b,t]:w)if(sub(t)||!ge(orient(a,b,r),0))return Loc::Outside;
+	size_t h=0;
 	for(auto t:shifts){
 	  if(sub(t))return Loc::Outside;
-	  auto loc=point_in_convex_polygon(base,r);
+	  auto loc=detail::fan<true>(base,r,h);
 	  if(loc==Loc::Outside)return loc;
 	  if(classify&&loc==Loc::Boundary)state=loc;
 	}
@@ -2481,8 +2503,14 @@ Real area()const{return width()*height();}};
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<PtR>&p){BoundingBoxR b;for(const auto&q:p)b.add(q);return b;}
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<SegmentR>&s,const Vec<CircleR>&c={}){BoundingBoxR b;for(const auto&z:s){b.add(z.a);b.add(z.b);}for(const auto&z:c)b.add(z);return b;}
 
-inline PtR polygon_centroid(const Vec<PtR>&p){if(p.empty())return{};Real a=0,cx=0,cy=0;for(size_t i=0;i<p.size();++i){const auto&u=p[i];const auto&v=p[(i+1)%p.size()];Real z=cross(u,v);a+=z;cx+=(u.x+v.x)*z;cy+=(u.y+v.y)*z;}
-if(fabs(a)<=1e-24L){PtR c{};for(auto q:p)c=c+q;return c/Real(p.size());}return{cx/(3*a),cy/(3*a)};}
+inline PtR polygon_centroid(const Vec<PtR>&p){
+  if(p.empty())return{};
+  Real a=0;PtR o=detail::anchor(p),u=p.back()-o,c{};
+  for(auto&q:p){auto v=q-o;Real z=cross(u,v);a+=z;c.x+=(u.x+v.x)*z;c.y+=(u.y+v.y)*z;u=v;}
+  if(a)return o+c/(3*a);
+  c={};for(auto q:p)c=c+(q-o);
+  return o+c/Real(p.size());
+}
 
 struct OrientedRectangleR{Arr<PtR,4>corners{};Real area{0},width{0},height{0},angle{0};};
 namespace detail{

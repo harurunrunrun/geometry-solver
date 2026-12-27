@@ -82,7 +82,25 @@ static void dynamic(const Points& stream,const Points& queries){
     assert(d.vertices().size()==1&&d.locate({0,0})==Loc::Boundary);
 }
 
+static void sparseShifts(){
+    Points p,queries;
+    for(I64 i=-128;i<=128;i++){
+        PtI v{i*128,i*i*128};
+        p.push_back(v);
+        if(i%8==0)p.push_back(v);
+        queries.push_back(v);
+        queries.push_back({v.x,v.y+1});
+        queries.push_back({v.x,v.y-1});
+        queries.push_back({(v.x+p.front().x)/2,(v.y+p.front().y)/2});
+    }
+    p.push_back(p.front());
+    // Successive inverse shifts can stay in a sector, hit a ray, or cross many rays.
+    check(p,{{0,0},{0,1},{1,-1},{-1,1}},queries);
+    check(p,{{0,0},{64,0},{-512,400},{512,-400}},queries);
+}
+
 int main(){
+    sparseShifts();
     constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
     assert(point_in_convex_polygon(Points{},PtI{})==Loc::Outside);
     assert(point_in_convex_polygon(Points{{1,2}},{1,2})==Loc::Boundary);
@@ -228,6 +246,15 @@ int main(){
     for(int i=0;i<=64;i++)ridge.push_back({i,0});
     ridge.push_back({32,32});
     check(ridge,{{0,0}},{{33,0},{33,1},{33,-1},{32,32},{64,0}});
+    // The center of the translation hull can differ from its first point.
+    Points offsets{{4,1},{2,2},{0,2},{-2,1},{-2,-1},{0,-2},{2,-2},{4,-1}};
+    Points probes{{32,1},{32,2},{32,3},{32,26},{32,27},{32,28}};
+    for(int i=0;i<8;i++){
+        check(ridge,offsets,probes);
+        std::rotate(offsets.begin(),offsets.begin()+1,offsets.end());
+    }
+    for(auto& a:offsets)a.x+=h-4;
+    check(ridge,offsets,{{h,2},{h,3},{h,4},{l,-1}});
     Points sloped;
     for(int i=0;i<=64;i++)sloped.push_back({I64(l+(I128(h)-l)*i/64),0});
     sloped.insert(sloped.end(),{{h,2},{l,3}});

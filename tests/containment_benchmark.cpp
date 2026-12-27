@@ -54,6 +54,8 @@ int main(){
         });
         bench(m==1?"one mixed":"four mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     }
+    t.reset(p,{shifts[0],shifts[2048],shifts[4096],shifts[6144]});
+    bench("four separated",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("small build",[&]{size_t s=0;for(auto x:q){t.reset({{0,0},{5,0},{5,4},{0,4}},{x});s+=t.edge_count();}return s;});
     t.reset({{0,0},{5,0},{5,4},{0,4}},{{1,1}});
     bench("small mixed",[&]{

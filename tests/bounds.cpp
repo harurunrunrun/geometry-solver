@@ -108,7 +108,38 @@ static void diameters() {
     }
 }
 
+static void moments() {
+    auto empty=polygon_centroid({});
+    assert(!empty.x && !empty.y && polygon_area2({})==0);
+    for (Real offset : {0.L,1e15L}) {
+        PointR o{offset,-offset};
+        auto mean=polygon_centroid({o,o,o+PointR{6,3}});
+        assert(mean.x==o.x+2 && mean.y==o.y+1);
+        for (Real scale : {1.L,1e-14L}) {
+            if (offset && scale<1) continue; // Not resolvable at this offset.
+            Points p{o,o+PointR{4*scale,0},o+PointR{2*scale,3*scale},o+PointR{0,3*scale},o};
+            for (int sign : {1,-1}) {
+                close(polygon_area2(p)/(scale*scale),sign*18);
+                close(polygon_area(p)/(scale*scale),9);
+                auto c=polygon_centroid(p);
+                Real tol=std::max(1e-12L*scale,2*offset*std::numeric_limits<Real>::epsilon());
+                assert(std::abs(c.x-(o.x+scale*14/9))<=tol);
+                assert(std::abs(c.y-(o.y+scale*4/3))<=tol);
+                std::reverse(p.begin(),p.end());
+            }
+        }
+    }
+    // Subtracting the remote vertex would collapse the short edge.
+    Points thin{{1e24L,1e24L},{1,0},{0,1}};
+    for (int i=0;i<3;++i) {
+        close(polygon_area2(thin),-2e24L);
+        close(polygon_centroid(thin).x,1e24L/3);
+        std::rotate(thin.begin(),thin.begin()+1,thin.end());
+    }
+}
+
 int main() {
+    moments();
     diameters();
     check({}); check({{1,2}}); check({{1,2},{1,2}});
     check({{-1,-2},{0,0},{1,2},{1,2}});
