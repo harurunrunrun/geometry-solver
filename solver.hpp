@@ -2247,16 +2247,67 @@ std::sort(e.begin(),e.end(),[](const E&x,const E&y){return x.d>y.d;});int w=(n+6
 ga[x.b>>6]|=1ull<<(x.b&63);gb[x.a>>6]|=1ull<<(x.a&63);}return 0;}
 inline Real maximum_equal_nonoverlapping_circle_radius(const Vec<PtI>&p){return std::sqrt((Real)maximum_bottleneck_triangle_distance2(p))/2;}
 
-inline I64 maximum_weight_on_line(const Vec<PtI>&p,const Vec<I64>&weight){if(p.size()!=weight.size())throw std::invalid_argument("point/weight size mismatch");I64 ans=0;for(size_t i=0;i<p.size();++i){std::map<std::pair<I64,I64>,I64>m;
-for(size_t j=0;j<p.size();++j)if(i!=j){I64 dx=p[j].x-p[i].x,dy=p[j].y-p[i].y,g=std::gcd(std::llabs(dx),std::llabs(dy));dx/=g;dy/=g;if(dx<0||(dx==0&&dy<0)){dx=-dx;dy=-dy;}m[{dx,dy}]+=weight[j];}ans=std::max(ans,weight[i]);
-for(auto&z:m)ans=std::max(ans,weight[i]+z.second);}return std::max(0ll,ans);}
-
-inline I64 minimum_collinear_segment_cover(const Vec<std::pair<PtI,PtI>>&segments){struct K{I64 dx,dy;I128 c;bool operator<(const K&o)const{return std::tie(dx,dy)<std::tie(o.dx,o.dy)||(dx==o.dx&&dy==o.dy&&c<o.c);}};
-std::map<K,Vec<std::pair<I128,I128>>>m;for(auto s:segments){I64 dx=s.second.x-s.first.x,dy=s.second.y-s.first.y,g=std::gcd(std::llabs(dx),std::llabs(dy));if(!g)continue;dx/=g;dy/=g;if(dx<0||(dx==0&&dy<0)){dx=-dx;dy=-dy;}
-I128 c=(I128)dx*s.first.y-(I128)dy*s.first.x,t1=(I128)dx*s.first.x+(I128)dy*s.first.y,t2=(I128)dx*s.second.x+(I128)dy*s.second.y;if(t1>t2)std::swap(t1,t2);m[{dx,dy,c}].push_back({t1,t2});}I64 ans=0;for(auto&kv:m){auto&v=kv.second;
-std::sort(v.begin(),v.end());I128 r=0;bool have=false;for(auto z:v){if(!have||z.first>r){++ans;r=z.second;have=true;}else r=std::max(r,z.second);}}return ans;}
-
-
+namespace detail{
+using Dir=Arr<I128,2>;
+inline Dir slope(I128 x,I128 y){
+  if(!x)return{0,1};
+  if(!y)return{1,0};
+  if(x<0){x=-x;y=-y;}
+  I128 g=std::gcd(U64(x),U64(y<0?-y:y));
+  return{x/g,y/g};
+}
+}
+inline I64 maximum_weight_on_line(const Vec<PtI>&p,const Vec<I64>&w){
+  if(p.size()!=w.size())throw std::invalid_argument("point/weight size mismatch");
+  std::map<Arr<I64,2>,I128>m;
+  for(size_t i=0;i<p.size();++i)m[{p[i].x,p[i].y}]+=w[i];
+  I128 best=0,left=0;
+  for(auto&[a,t]:m)if(t>0){left+=t;best=std::max(best,t);}
+  Vec<std::pair<detail::Dir,I128>>v;
+  for(auto&[a,t]:m)if(t>0){
+    if(left<=best)break;
+    // Each line is complete at its first positive pivot. Keep all penalties.
+    v.clear();
+    left-=t;
+    I128 s=t;
+    t=0;
+    for(auto&[b,u]:m)if(u)v.push_back({detail::slope(I128(b[0])-a[0],I128(b[1])-a[1]),u});
+    std::sort(v.begin(),v.end());
+    for(size_t i=0;i<v.size();){
+      auto d=v[i].first;
+      I128 z=s;
+      do z+=v[i++].second;while(i<v.size()&&v[i].first==d);
+      best=std::max(best,z);
+    }
+    if(v.empty()||v[0].first==v.back().first)break;
+  }
+  if(best>Lim<I64>::max())throw IntegerOverflow();
+  return best;
+}
+inline I64 minimum_collinear_segment_cover(const Vec<std::pair<PtI,PtI>>&segments){
+  Vec<std::tuple<I128,I128,I128,I64,I64>>v;
+  v.reserve(segments.size());
+  for(auto [a,b]:segments){
+    if(a.x==b.x&&a.y==b.y)continue;
+    auto [x,y]=detail::slope(I128(b.x)-a.x,I128(b.y)-a.y);
+    I64 l=x?a.x:a.y,r=x?b.x:b.y;
+    if(l>r)std::swap(l,r);
+    v.emplace_back(x*a.y-y*a.x,x,y,l,r);
+  }
+  std::stable_sort(v.begin(),v.end());
+  I64 n=0;
+  for(size_t i=0;i<v.size();){
+    auto [c,x,y,l,r]=v[i++];
+    ++n;
+    while(i<v.size()){
+      auto&[k,u,w,a,b]=v[i];
+      if(c!=k||x!=u||y!=w||a>r)break;
+      r=std::max(r,b);
+      ++i;
+    }
+  }
+  return n;
+}
 class DynamicConvexHullI{using M=std::map<I64,I64>;M up,down;static PtI pt(M::const_iterator i){return{i->first,i->second};}
 static bool invalid(const PtI&a,const PtI&b,const PtI&c,bool upper){int z=orient(a,b,c);return upper?z>=0:z<=0;}
 static void add_chain(M&m,PtI p,bool upper){auto it=m.lower_bound(p.x);if(it!=m.end()&&it->first==p.x){if((upper&&it->second>=p.y)||(!upper&&it->second<=p.y))return;it->second=p.y;}else it=m.emplace_hint(it,p.x,p.y);
@@ -2436,21 +2487,29 @@ inline Arr<PtR,4> square_from_diagonal(const PtR&a,const PtR&c,bool counterclock
 
 
 
-inline PtI normalize_direction(PtI v){if(v.x==0&&v.y==0)return v;I64 g=std::gcd(std::llabs(v.x),std::llabs(v.y));return{v.x/g,v.y/g};}namespace detail{inline int f5a(PtI v){return v.y>0||(v.y==0&&v.x>=0)?0:1;}
-inline bool f5b(PtI a,PtI b){return orient(PtI{0,0},a,b)==0&&(I128)a.x*b.x+(I128)a.y*b.y>0;}}
-inline bool polar_angle_less(PtI a,PtI b){int x=detail::f5a(a),y=detail::f5a(b);if(x!=y)return x<y;return orient(PtI{0,0},a,b)>0;}
+inline PtI normalize_direction(PtI v){
+  I128 x=v.x,y=v.y,g=std::gcd(U64(x<0?-x:x),U64(y<0?-y:y));
+  return g?PtI{I64(x/g),I64(y/g)}:v;
+}
+namespace detail{
+inline int f5a(PtI v){return v.y?v.y<0:v.x?int(v.x<0):-1;}
+}
+inline bool polar_angle_less(PtI a,PtI b){int x=detail::f5a(a),y=detail::f5a(b);return x!=y?x<y:I128(a.x)*b.y>I128(a.y)*b.x;}
 inline void sort_by_polar_angle(Vec<PtI>&v){std::sort(v.begin(),v.end(),polar_angle_less);}
-class PolarDirectionCounterI{Vec<PtI>d;Vec<I64>p;size_t f(PtI v)const{v=normalize_direction(v);return std::lower_bound(d.begin(),d.end(),v,polar_angle_less)-d.begin();}
-size_t g(PtI v)const{v=normalize_direction(v);return std::upper_bound(d.begin(),d.end(),v,[](PtI x,PtI y){return polar_angle_less(x,y);})-d.begin();}
-public:void reset(const Vec<PtI>&v){Vec<std::pair<PtI,I64>>a;a.reserve(v.size());for(auto q:v)if(q.x||q.y)a.push_back({normalize_direction(q),1});reset(a);}
-void reset(const Vec<std::pair<PtI,I64>>&v){Vec<std::pair<PtI,I64>>a;for(auto q:v){if(q.second<0)throw std::invalid_argument("negative weight");if((q.first.x||q.first.y)&&q.second)a.push_back({normalize_direction(q.first),q.second});}
-std::sort(a.begin(),a.end(),[](auto&x,auto&y){return polar_angle_less(x.first,y.first);});d.clear();p.assign(1,0);for(auto q:a){if(!d.empty()&&detail::f5b(d.back(),q.first))p.back()+=q.second;else{d.push_back(q.first);
-p.push_back(p.back()+q.second);}}}
+class PolarDirectionCounterI{Vec<PtI>d;Vec<I64>p;size_t f(PtI v)const{return std::lower_bound(d.begin(),d.end(),v,polar_angle_less)-d.begin();}
+size_t g(PtI v)const{return std::upper_bound(d.begin(),d.end(),v,polar_angle_less)-d.begin();}
+public:void reset(const Vec<PtI>&v){Vec<std::pair<PtI,I64>>a;a.reserve(v.size());for(auto q:v)a.push_back({q,1});reset(a);}
+void reset(const Vec<std::pair<PtI,I64>>&v){Vec<std::pair<PtI,I64>>a;I128 t=0;
+for(auto [x,w]:v){if(w<0)throw std::invalid_argument("negative weight");if((x.x||x.y)&&w){t+=w;a.emplace_back(x,w);}}
+if(t>Lim<I64>::max())throw IntegerOverflow();
+std::sort(a.begin(),a.end(),[](auto&x,auto&y){return polar_angle_less(x.first,y.first);});d.clear();p.assign(1,0);for(auto [x,w]:a){
+if(d.empty()||polar_angle_less(d.back(),x)){d.push_back(x);p.push_back(p.back());}
+p.back()+=w;}}
 I64 total_weight()const{return p.empty()?0:p.back();}
 size_t distinct_direction_count()const{return d.size();}
-I64 direction_weight(PtI v)const{if(v.x==0&&v.y==0)return 0;v=normalize_direction(v);size_t i=f(v);return i<d.size()&&detail::f5b(d[i],v)?p[i+1]-p[i]:0;}
-I64 count_counterclockwise_inclusive(PtI a,PtI b)const{if(d.empty()||(!a.x&&!a.y)||(!b.x&&!b.y))return 0;a=normalize_direction(a);b=normalize_direction(b);if(detail::f5b(a,b))return direction_weight(a);size_t l=f(a),r=g(b);
-if(!polar_angle_less(b,a))return p[r]-p[l];return total_weight()-p[l]+p[r];}
+I64 direction_weight(PtI v)const{return count_counterclockwise_inclusive(v,v);}
+I64 count_counterclockwise_inclusive(PtI a,PtI b)const{if(d.empty()||(!a.x&&!a.y)||(!b.x&&!b.y))return 0;size_t l=f(a),r=g(b);
+return p[r]-p[l]+(polar_angle_less(b,a)?p.back():0);}
 I64 count_clockwise_inclusive(PtI a,PtI b)const{return count_counterclockwise_inclusive(b,a);}};
 
 inline IntersectionResult<PtR>segment_circle_intersection(const PtR&a,const PtR&b,const PtR&o,Real radius_squared,Real eps=1e-12L){PtR d=b-a;if(norm2(d)<=eps){Real z=norm2(a-o)-radius_squared;
