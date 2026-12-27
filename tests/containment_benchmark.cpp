@@ -50,5 +50,20 @@ int main(){
         for(auto x:q)s+=t.contains({x.x%8,x.y%7});
         return s;
     });
+    auto hull=[&](const Points& points){
+        size_t checksum=0;
+        for(int i=0;i<8;i++){
+            auto h=convex_hull(points,false);
+            for(auto x:h)checksum=checksum*31+size_t(x.x)+size_t(x.y)*7;
+        }
+        return checksum;
+    };
+    Points order=shifts;
+    bench("ordered hull",[&]{return hull(order);});
+    std::reverse(order.begin(),order.end());
+    bench("reversed hull",[&]{return hull(order);});
+    std::shuffle(order.begin(),order.end(),gen);
+    bench("shuffled hull",[&]{return hull(order);});
+    bench("shuffled build",[&]{t.reset(p,order);return t.edge_count();});
     bench("small base",[&]{t.reset({{0,0},{5,0},{5,4},{0,4}},shifts);return t.edge_count();});
 }

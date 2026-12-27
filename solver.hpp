@@ -1820,11 +1820,35 @@ inline Loc point_in_convex_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L)
 if(fabs(c1)<=eps&&point_segment_distance(q,p[0],p[1])<=eps)return Loc::Boundary;if(fabs(c2)<=eps&&point_segment_distance(q,p[0],p[n-1])<=eps)return Loc::Boundary;int l=1,r=n-1;while(r-l>1){int m=(l+r)/2;if(cross(p[m]-p[0],q-p[0])>=0)l=m;
 else r=m;}Real c=cross(p[(l+1)%n]-p[l],q-p[l]);if(c<-eps)return Loc::Outside;if(fabs(c)<=eps)return Loc::Boundary;return Loc::Inside;}
 namespace detail{
+inline constexpr auto lex=[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);};
+inline int cycle(const Vec<PtI>&p,bool strict){
+  size_t n=p.size();
+  if(n<3)return 0;
+  auto b=p.back();
+  while(--n&&p[n-1].x==b.x&&p[n-1].y==b.y){}
+  if(!n)return 0;
+  auto a=p[n-1];
+  int s=0,k=0;
+  for(auto c:p){
+	if(b.x==c.x&&b.y==c.y){if(strict)return 0;continue;}
+	// A convex boundary has exactly two lexicographic direction changes.
+	if(lex(a,b)!=lex(b,c)&&++k>2)return 0;
+	int z=orient(a,b,c);
+	if(!z){if(strict||!on_segment(b,a,c))return 0;}
+	else if(s&&s!=z)return 0;else s=z;
+	a=b;b=c;
+  }
+  return s;
+}
 template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e,Vec<size_t>*ids=nullptr){
   constexpr bool exact=std::is_base_of_v<PtI,P>;
-  auto less=[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);};
-  bool sorted=std::is_sorted(p.begin(),p.end(),less);
-  if(!sorted)std::sort(p.begin(),p.end(),less);
+  if constexpr(std::is_same_v<P,PtI>)if(p.size()>=32)if(int s=cycle(p,true)){
+	if(s<0)std::reverse(p.begin(),p.end());
+	std::rotate(p.begin(),std::min_element(p.begin(),p.end(),lex),p.end());
+	return p;
+  }
+  bool sorted=std::is_sorted(p.begin(),p.end(),lex);
+  if(!sorted)std::sort(p.begin(),p.end(),lex);
   if constexpr(exact&&!std::is_same_v<P,PtI>)if(ids){
 	ids->resize(p.size());
 	for(size_t i=0;i<p.size();++i){(*ids)[i]=p[i].i;p[i].i=i;}
@@ -2077,9 +2101,20 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
   auto eq=[&](PtI a){return a.x==p->x&&a.y==p->y;};
   while(n>2&&eq(p[1]))++p,--n;
   while(n>2&&eq(p[n-1]))--n;
-  if(n<3)return Loc::Outside;
+  if(n<3)return point_in_polygon(v,q);
   auto o=*p;size_t l=1,r=n-1;
-  int a=orient(o,p[l],q),b=orient(o,p[r],q);
+  int s=orient(o,p[l],p[r]);
+  if(!s){
+	// The anchor may lie inside a straight edge. Find the first point off its ray.
+	size_t i=l,j=r;
+	while(j-i>1){
+	  size_t m=(i+j)/2;
+	  if(on_segment(p[l],o,p[m]))i=m;else j=m;
+	}
+	s=orient(o,p[l],p[j]);
+	if(!s)return point_in_polygon(v,q);
+  }
+  int a=s*orient(o,p[l],q),b=s*orient(o,p[r],q);
   if(a<0||b>0)return Loc::Outside;
   if(!a||!b){
 	for(int rev:{0,1}){
@@ -2092,11 +2127,20 @@ inline Loc point_in_convex_polygon(const Vec<PtI>&v,const PtI&q){
 	}
 	return Loc::Outside;
   }
-  while(r-l>1){
+  // Compare determinants directly: their difference need not fit I128.
+  PtI d;
+  if(!__builtin_sub_overflow(q.x,o.x,&d.x)&&!__builtin_sub_overflow(q.y,o.y,&d.y)){
+	I128 t=detail::det(o,d);
+	while(r-l>1){
+	  size_t m=(l+r)/2;
+	  auto z=detail::det(p[m],d);
+	  if(s>0?z>=t:z<=t)l=m;else r=m;
+	}
+  }else while(r-l>1){
 	size_t m=(l+r)/2;
-	if(orient(o,p[m],q)>=0)l=m;else r=m;
+	if(s*orient(o,p[m],q)>=0)l=m;else r=m;
   }
-  int z=orient(p[l],p[r],q);
+  int z=s*orient(p[l],p[r],q);
   return z<0?Loc::Outside:z?Loc::Inside:Loc::Boundary;
 }
 class TranslatedConvexIntersectionI{
@@ -2195,7 +2239,7 @@ public:
   }
   size_t edge_count()const{return count;}
 };
-inline bool is_convex_polygon(const Vec<PtI>&p){if(p.size()<3)return false;int s=0;for(size_t i=0;i<p.size();++i){int z=orient(p[i],p[(i+1)%p.size()],p[(i+2)%p.size()]);if(!z)continue;if(s&&s!=z)return false;s=z;}return s!=0;}
+inline bool is_convex_polygon(const Vec<PtI>&p){return detail::cycle(p,false);}
 inline Vec<PtR> half_plane_intersection(Vec<HalfPlaneR>h,Real eps=1e-12L){auto d=[](const HalfPlaneR&x){return x.b-x.a;};auto ang=[&](const HalfPlaneR&x){PtR v=d(x);return std::atan2(v.y,v.x);};
 std::sort(h.begin(),h.end(),[&](const HalfPlaneR&x,const HalfPlaneR&y){Real ax=ang(x),ay=ang(y);if(fabs(ax-ay)>eps)return ax<ay;return cross(d(x),y.a-x.a)>0;});Vec<HalfPlaneR>u;for(auto x:h){if(norm2(d(x))<=eps)continue;
 if(!u.empty()&&fabs(cross(d(u.back()),d(x)))<=eps*(1+length(d(u.back()))*length(d(x)))){if(cross(d(u.back()),x.a-u.back().a)>0)u.back()=x;}else u.push_back(x);}

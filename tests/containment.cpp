@@ -34,11 +34,13 @@ static void check(const Points& p,const Points& t,const Points& queries){
     assert(test.edge_count()==(t.empty()?0:p.size()));
     Points rev(p.rbegin(),p.rend());
     TranslatedConvexIntersectionI back(rev,t);
+    assert(is_convex_polygon(p)&&is_convex_polygon(rev));
     for(auto q:queries){
         auto loc=reference(p,q);
         assert(point_in_polygon(p,q)==loc);
         assert(point_in_polygon(rev,q)==loc);
         assert(point_in_convex_polygon(p,q)==loc);
+        assert(point_in_convex_polygon(rev,q)==loc);
         auto expected=translated(p,t,q);
         assert(test.contains(q)==expected);
         assert(back.contains(q)==expected);
@@ -51,6 +53,40 @@ static void check(const Points& p,const Points& t,const Points& queries){
 
 int main(){
     constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
+    assert(point_in_convex_polygon(Points{},PtI{})==Loc::Outside);
+    assert(point_in_convex_polygon(Points{{1,2}},{1,2})==Loc::Boundary);
+    assert(point_in_convex_polygon(Points{{1,2}},{1,3})==Loc::Outside);
+    assert(point_in_convex_polygon(Points{{h,h},{l,l}},{0,0})==Loc::Boundary);
+    assert(point_in_convex_polygon(Points{{h,h},{l,l}},{0,1})==Loc::Outside);
+    Points flat{{1,1},{-4,-4},{1,1},{2,2},{0,0},{1,1}};
+    assert(!is_convex_polygon(flat));
+    for(int x=-5;x<=3;x++)
+        assert(point_in_convex_polygon(flat,{x,x})==(x>=-4&&x<=2?Loc::Boundary:Loc::Outside));
+    assert(!is_convex_polygon(Points{{0,0},{1,0},{3,0},{2,0},{4,0},{4,4},{0,4}}));
+    assert(!is_convex_polygon(Points{{0,5},{3,-4},{-5,2},{5,2},{-3,-4}}));
+    // The turns of the star have one sign, but its edges wind twice.
+    Points ring,star;
+    for(int i=-16;i<=16;i++)ring.push_back({i,i*i});
+    for(size_t i=0;i<ring.size();i++)star.push_back(ring[2*i%ring.size()]);
+    assert(!is_convex_polygon(star));
+    auto verifyHull=[&](const Points& input){
+        for(bool keep:{true,false}){
+            auto hull=convex_hull(input,keep);
+            assert(hull.size()==ring.size());
+            for(size_t i=0;i<ring.size();i++)
+                assert(hull[i].x==ring[i].x&&hull[i].y==ring[i].y);
+        }
+    };
+    verifyHull(star);
+    Points order=ring;
+    for(size_t i=0;i<ring.size();i++){
+        std::rotate(order.begin(),order.begin()+1,order.end());
+        verifyHull(order);
+        verifyHull(Points(order.rbegin(),order.rend()));
+    }
+    order.insert(order.end(),ring.begin(),ring.end());
+    assert(!is_convex_polygon(order));
+    verifyHull(order);
     Points weak{{0,0},{1,0},{4,0},{4,3},{0,3},{0,1}},qs;
     for(int i=-1;i<=5;i++)for(int j=-1;j<=5;j++)qs.push_back({i,j});
     for(size_t i=0;i<weak.size();i++){
