@@ -39,6 +39,11 @@ int main(){
     bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
     bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
     bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});
+    Vec<PtR> real,queries;
+    for(auto x:p)real.push_back({Real(x.x),Real(x.y)});
+    for(auto x:q)queries.push_back({Real(x.x),Real(x.y)});
+    bench("real polygon",[&]{int s=0;for(auto x:queries)s+=int(point_in_polygon(real,x));return s;});
+    bench("real convex",[&]{int s=0;for(auto x:queries)s+=int(point_in_convex_polygon(real,x));return s;});
     // The same scene far from the origin, with identical answers.
     PtI offset{1000000000000LL,-2000000000000LL};
     auto moved=p;

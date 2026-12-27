@@ -25,6 +25,17 @@ void measure(std::string label, F run) {
 int main() {
     std::mt19937 gen(1093);
     std::vector<PointR> points;
+    std::vector<std::array<Real,3>> sides;
+    for(int i=0;i<4096;i++){
+        std::array<Real,3> t{Real(100+i%91),Real(120+i%73),Real(140+i%53)};
+        std::rotate(t.begin(),t.begin()+i%3,t.end());
+        sides.push_back(t);
+    }
+    measure("triangle areas 4k", [&] {
+        Real sum=0;
+        for(auto [a,b,c]:sides)sum+=triangle_area_from_sides(a,b,c);
+        return sum;
+    });
     auto bounds = [&](std::string name) {
         measure("width " + name, [&] { return convex_polygon_minimum_width(points); });
         measure("area " + name, [&] { return minimum_area_bounding_rectangle(points).area; });

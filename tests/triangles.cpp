@@ -38,7 +38,39 @@ static void check(const Points& p, TriangleTypeCounts expected) {
     assert(result.degenerate == expected.degenerate);
 }
 
+static void sideLengths(){
+    using namespace gs;
+    auto near=[](Real got,Real expected){
+        assert(std::abs(got/expected-1)<1e-12L);
+    };
+    auto verify=[&](Real a,Real b,Real c,Real area,Real in,Real out){
+        std::array<Real,3> t{a,b,c};
+        std::sort(t.begin(),t.end());
+        do{
+            auto [x,y,z]=t;
+            assert(is_triangle_sides(x,y,z,0));
+            near(triangle_area_from_sides(x,y,z),area);
+            near(triangle_inradius_from_sides(x,y,z),in);
+            near(triangle_circumradius_from_sides(x,y,z),out);
+        }while(std::next_permutation(t.begin(),t.end()));
+    };
+    // The fourth power overflows or underflows, but the area is representable.
+    Real k=std::ldexp(1.L,std::numeric_limits<Real>::max_exponent*2/5);
+    for(Real s:{1.L,k,1/k})verify(3*s,4*s,5*s,6*s*s,s,2.5L*s);
+    verify(1e24L,1e24L,1,5e23L,.5L,5e23L);
+    Real a=std::nextafter(2.L,1.L),area=a/4*std::sqrt((2-a)*(2+a));
+    verify(a,1,1,area,2*area/(2+a),a/(4*area));
+    for(Real x:{-1.L,0.L,2.L,3.L}){
+        assert(!is_triangle_sides(x,1,1,0));
+        assert(std::isnan(triangle_area_from_sides(x,1,1)));
+        assert(std::isnan(triangle_inradius_from_sides(x,1,1)));
+        assert(std::isnan(triangle_circumradius_from_sides(x,1,1)));
+    }
+    assert(is_triangle_sides(2,1,1,1e-12L));
+}
+
 int main() {
+    sideLengths();
     // All multiplicities 0, 1, 2 on a 3x3 grid.
     for (int mask = 0; mask < 19683; ++mask) {
         Points p;

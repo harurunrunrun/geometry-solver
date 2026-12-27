@@ -99,7 +99,43 @@ static void sparseShifts(){
     check(p,{{0,0},{64,0},{-512,400},{512,-400}},queries);
 }
 
+static void realPolygons(){
+    // Dyadic coordinates give an exact integer reference even on boundary rays.
+    auto verify=[](Points ring,bool convex){
+        Vec<PtR> p;
+        for(auto v:ring)p.push_back({v.x/8.L,v.y/8.L});
+        for(I64 x=-8;x<=12;++x)for(I64 y=-8;y<=12;++y){
+            PtR q{x/8.L,y/8.L};
+            auto expected=point_in_polygon(ring,{x,y});
+            for(Real eps:{0.L,1e-12L}){
+                assert(point_in_polygon(p,q,eps)==expected);
+                if(convex)assert(point_in_convex_polygon(p,q,eps)==expected);
+            }
+        }
+    };
+    verify({},true);
+    verify({{3,4}},true);
+    verify({{-4,-4},{4,4}},true);
+    verify({{-4,-4},{0,0},{4,4},{0,0}},true);
+    verify({{0,0},{8,0},{8,8},{4,2},{0,8}},false);
+    Points ring{{0,0},{3,0},{8,0},{8,8},{0,8},{0,2}};
+    for(size_t i=0;i<ring.size();++i){
+        for(int dir=0;dir<2;dir++){
+            std::reverse(ring.begin(),ring.end());
+            verify(ring,true);
+            auto closed=ring;
+            closed.push_back(ring.front());
+            verify(closed,true);
+            Points repeated;
+            for(auto v:closed)repeated.insert(repeated.end(),3,v);
+            verify(repeated,true);
+        }
+        std::rotate(ring.begin(),ring.begin()+1,ring.end());
+    }
+}
+
 int main(){
+    realPolygons();
     sparseShifts();
     constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
     assert(point_in_convex_polygon(Points{},PtI{})==Loc::Outside);

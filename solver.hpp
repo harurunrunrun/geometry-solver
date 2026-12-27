@@ -1828,11 +1828,46 @@ inline Real polygon_area2(const Vec<PtR>&p){
 inline Real polygon_area(const Vec<PtR>&p){return fabs(polygon_area2(p))/2;}
 inline bool is_convex_polygon(const Vec<PtR>&p,Real eps=1e-12L){if(p.size()<3)return false;int sg=0;for(size_t i=0;i<p.size();++i){Real c=cross(p[(i+1)%p.size()]-p[i],p[(i+2)%p.size()]-p[(i+1)%p.size()]);if(fabs(c)<=eps)continue;int q=c>0?1:-1;
 if(sg&&sg!=q)return false;sg=q;}return sg!=0;}
-inline Loc point_in_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){bool in=false;for(size_t i=0;i<p.size();++i){PtR a=p[i]-q,b=p[(i+1)%p.size()]-q;if(fabs(cross(a,b))<=eps*(1+length(a)*length(b))&&dot(a,b)<=eps)return Loc::Boundary;
-if(a.y>b.y)std::swap(a,b);if(a.y<=eps&&b.y>eps&&cross(a,b)>eps)in=!in;}return in?Loc::Inside:Loc::Outside;}
-inline Loc point_in_convex_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){int n=(int)p.size();if(n<3)return Loc::Outside;Real c1=cross(p[1]-p[0],q-p[0]),c2=cross(p[n-1]-p[0],q-p[0]);if(c1<-eps||c2>eps)return Loc::Outside;
-if(fabs(c1)<=eps&&point_segment_distance(q,p[0],p[1])<=eps)return Loc::Boundary;if(fabs(c2)<=eps&&point_segment_distance(q,p[0],p[n-1])<=eps)return Loc::Boundary;int l=1,r=n-1;while(r-l>1){int m=(l+r)/2;if(cross(p[m]-p[0],q-p[0])>=0)l=m;
-else r=m;}Real c=cross(p[(l+1)%n]-p[l],q-p[l]);if(c<-eps)return Loc::Outside;if(fabs(c)<=eps)return Loc::Boundary;return Loc::Inside;}
+inline Loc point_in_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){
+  if(p.empty())return Loc::Outside;
+  bool in=false;auto a=p.back()-q;
+  for(auto&v:p){
+	auto b=v-q;
+	if(dot(a,b)<=eps&&fabs(cross(a,b))<=eps*(1+length(a)*length(b)))return Loc::Boundary;
+	if(a.y<=eps?b.y>eps&&cross(a,b)>eps:b.y<=eps&&cross(b,a)>eps)in=!in;
+	a=b;
+  }
+  return in?Loc::Inside:Loc::Outside;
+}
+inline Loc point_in_convex_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){
+  size_t n=p.size();
+  if(n<3)return point_in_polygon(p,q,eps);
+  auto o=p[0],d=q-o;
+  size_t l=1,r=n-1;
+  Real turn=cross(p[l]-o,p[r]-o);
+  if(!turn){
+	auto same=[&](PtR a){return a.x==o.x&&a.y==o.y;};
+	while(l<r&&same(p[l]))++l;
+	while(l<r&&same(p[r]))--r;
+	turn=cross(p[l]-o,p[r]-o);
+	if(!turn)return point_in_polygon(p,q,eps);
+  }
+  bool cw=turn<0;if(cw)d=o-q;
+  auto side=[&](size_t i){return cross(p[i]-o,d);};
+  Real a=side(l),b=side(r);
+  if(a<-eps||b>eps)return Loc::Outside;
+  if(a<=eps||b>=-eps){
+	if((a<=eps&&point_segment_distance(q,o,p[l])<=eps)||
+	   (b>=-eps&&point_segment_distance(q,o,p[r])<=eps))return Loc::Boundary;
+	return point_in_polygon(p,q,eps);
+  }
+  while(r-l>1){
+	size_t m=(l+r)/2;
+	auto w=p[m]-o;if(w.x*d.y>=w.y*d.x)l=m;else r=m;
+  }
+  Real c=cross(p[r]-p[l],q-p[l]);if(cw)c=-c;
+  return c<-eps?Loc::Outside:c>eps?Loc::Inside:Loc::Boundary;
+}
 namespace detail{
 inline constexpr auto lex=[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);};
 inline int cycle(const Vec<PtI>&p,bool strict){
@@ -2506,7 +2541,7 @@ inline BoundingBoxR axis_aligned_bounding_box(const Vec<SegmentR>&s,const Vec<Ci
 inline PtR polygon_centroid(const Vec<PtR>&p){
   if(p.empty())return{};
   Real a=0;PtR o=detail::anchor(p),u=p.back()-o,c{};
-  for(auto&q:p){auto v=q-o;Real z=cross(u,v);a+=z;c.x+=(u.x+v.x)*z;c.y+=(u.y+v.y)*z;u=v;}
+  for(auto&q:p){auto v=q-o;Real z=cross(u,v);c.x+=(u.x+v.x)*z;a+=z;c.y+=(u.y+v.y)*z;u=v;}
   if(a)return o+c/(3*a);
   c={};for(auto q:p)c=c+(q-o);
   return o+c/Real(p.size());
@@ -2956,9 +2991,37 @@ inline Real right_circular_cone_volume_prefix(Real base_x,Real radius,Real heigh
 Real u=(x-base_x)/height;return right_circular_cone_volume(radius,height)*(1-(1-u)*(1-u)*(1-u));}
 inline Real right_circular_cone_volume_between(Real base_x,Real radius,Real height,Real left,Real right){if(left>right)std::swap(left,right);
 return right_circular_cone_volume_prefix(base_x,radius,height,right)-right_circular_cone_volume_prefix(base_x,radius,height,left);}
-inline Real triangle_area_from_sides(Real a,Real b,Real c){if(a<=0||b<=0||c<=0||a+b<=c||b+c<=a||c+a<=b)return Lim<Real>::quiet_NaN();Real s=(a+b+c)/2;return std::sqrt(max<Real>(0,s*(s-a)*(s-b)*(s-c)));}
-inline Real triangle_inradius_from_sides(Real a,Real b,Real c){Real A=triangle_area_from_sides(a,b,c);return std::isnan(A)?A:2*A/(a+b+c);}
-inline Real triangle_circumradius_from_sides(Real a,Real b,Real c){Real A=triangle_area_from_sides(a,b,c);return std::isnan(A)||A==0?Lim<Real>::quiet_NaN():a*b*c/(4*A);}
+namespace detail{
+inline bool sides(Real&a,Real&b,Real&c,Real eps){
+  if(a<b)std::swap(a,b);
+  if(a<c)std::swap(a,c);
+  if(b<c)std::swap(b,c);
+  return std::isfinite(a)&&c>0&&c>(a-b)-eps*a;
+}
+template<int mode>Real heron(Real a,Real b,Real c){
+  if(!sides(a,b,c,0))return Lim<Real>::quiet_NaN();
+  // Kahan's factors divided by a,c,c,a. The sine is opposite b.
+  Real d=a-b,p=1+(b/a+c/a);
+  Real s=std::sqrt(p*((c-d)/c)*(1+d/c)*(1+(b-c)/a))/2;
+  if(mode==0)return (a*(s/2))*c;
+  if(mode==1)return c*(s/p);
+  return (b/2)/s;
+}
+template<int mode>Real triangle(Real a,Real b,Real c){
+  // Use direct Heron only for well-separated factors.
+  Real h=a/4+b/4+c/4;
+  if(h>1e-60L&&h<1e60L&&a<h*1.875L&&b<h*1.875L&&c<h*1.875L){
+	h*=2;
+	Real z=std::sqrt(h*(h-a)*(h-b)*(h-c));
+	if(mode==0)return z;
+	if(mode==1)return z/h;
+	return a*b*c/(4*z);
+  }
+  return heron<mode>(a,b,c);
+}}
+inline Real triangle_area_from_sides(Real a,Real b,Real c){return detail::triangle<0>(a,b,c);}
+inline Real triangle_inradius_from_sides(Real a,Real b,Real c){return detail::triangle<1>(a,b,c);}
+inline Real triangle_circumradius_from_sides(Real a,Real b,Real c){return detail::triangle<2>(a,b,c);}
 inline bool weighted_distance_k_feasible(const Vec<PtR>&points,const Vec<Real>&coefficient,int k,Real time,Real eps=1e-11L){int n=(int)points.size();if((int)coefficient.size()!=n||k<0||k>n||time<0)return false;if(k==0)return true;
 Vec<PtR>candidate=points;candidate.reserve(n+n*(n-1));for(int i=0;i<n;++i){if(!(coefficient[i]>0))return false;for(int j=i+1;j<n;++j){Real ri=time/coefficient[i],rj=time/coefficient[j];
 auto q=circle_circle_intersection(points[i],ri*ri,points[j],rj*rj);if(q.kind==Ik::One)candidate.push_back(q.first);else if(q.kind==Ik::Two){candidate.push_back(q.first);candidate.push_back(q.second);}}}for(const auto&q:candidate){int count=0;
@@ -2969,7 +3032,7 @@ if(!std::isfinite(hi))return hi;for(int z=0;z<iterations;++z){Real mid=(lo+hi)/2
 struct MovingPointDistanceResult{Real time{0},distance{0};PtR first{},second{};};
 inline MovingPointDistanceResult minimum_distance_between_moving_points(const PtR&a0,const PtR&a1,const PtR&b0,const PtR&b1,Real start_time=0,Real end_time=1){if(start_time>end_time)std::swap(start_time,end_time);PtR r0=a0-b0,rv=(a1-a0)-(b1-b0);
 Real duration=end_time-start_time,u=0,z=norm2(rv);if(z>0)u=std::clamp(-dot(r0,rv)/z,Real(0),Real(1));PtR a=a0+(a1-a0)*u,b=b0+(b1-b0)*u;return{start_time+duration*u,distance(a,b),a,b};}
-inline bool is_triangle_sides(Real a,Real b,Real c,Real eps=1e-12L){if(a<=0||b<=0||c<=0)return false;Real s=max({a,b,c});return a+b>c-eps*s&&b+c>a-eps*s&&c+a>b-eps*s;}
+inline bool is_triangle_sides(Real a,Real b,Real c,Real eps=1e-12L){return detail::sides(a,b,c,eps);}
 inline bool is_right_triangle_sides(I64 a,I64 b,I64 c){if(a<=0||b<=0||c<=0)return false;Arr<I128,3>x{a,b,c};std::sort(x.begin(),x.end());return x[0]*x[0]+x[1]*x[1]==x[2]*x[2];}
 inline Arr<Integer,3> pythagorean_triple_with_leg(I64 leg){if(leg<3)throw BadArg("leg");Integer x=leg,y,z;if(leg&1){y=(x*x-1)/2;z=(x*x+1)/2;}else{y=x*x/4-1;z=x*x/4+1;}return{x,y,z};}
 inline Arr<PtR,4> square_from_adjacent_vertices(const PtR&a,const PtR&b,bool counterclockwise=true){PtR d=b-a,r=counterclockwise?PtR{-d.y,d.x}:PtR{d.y,-d.x};return{a,b,b+r,a+r};}

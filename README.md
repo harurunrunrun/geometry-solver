@@ -628,7 +628,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `polygon_area(polygon)` | 実数多角形の面積。 |
 | `is_convex_polygon(polygon, eps)` | 多角形が凸か判定する。実数版と整数版がある。 |
 | `point_in_polygon(polygon, point, eps)` | 一般多角形に対する点の位置。実数版と整数版がある。 |
-| `point_in_convex_polygon(polygon, point, eps)` | 凸多角形に対する点の位置。整数版は時計回り・反時計回りの両方に対応し、実数版には反時計回りの頂点列を渡す。 |
+| `point_in_convex_polygon(polygon, point, eps)` | 凸多角形に対する点の位置。整数版・実数版とも時計回りと反時計回りの両方に対応する。 |
 | `point_polygon_distance(polygon, point)` | 点と多角形領域の距離。内部または境界なら0。 |
 | `point_polygon_boundary_distance(polygon, point)` | 点と多角形境界の最短距離。点が内部でも辺までの距離を返す。 |
 
@@ -679,6 +679,8 @@ auto [high, low] = gs::diameter2_exact({{3,4}, {0,0}, {2,2}});
 整数版の `point_in_polygon` は単純多角形を対象とし、時計回りでも反時計回りでも使える。水平な半直線を横切る辺の向きを調べ、境界を含めて `O(N)` で判定する。
 
 整数版の `point_in_convex_polygon` は、時計回り・反時計回りのどちらでも凸多角形の頂点を周回順に渡せる。辺の途中の点から始めてもよい。先頭と同じ座標が先頭側・末尾側で連続して重複する回数を K とすると、面積が正の図形では `O(K + log N)`。空なら `Outside`、全点が同じか一直線上にある場合は `O(N)` で点または両端を含む線分上を `Boundary`、それ以外を `Outside` と判定する。
+
+実数版の `point_in_convex_polygon` も先頭の頂点を末尾に重ねた入力に対応する。通常は `O(K + log N)` で判定し、始点が辺の途中にある場合や始点から出る辺の延長上など、二分探索だけで位置が確定しない場合は `O(N)` の実数版 `point_in_polygon` を使う。点や線分だけの入力も同様に扱う。実数版は浮動小数点で計算し、境界付近の判定は座標の尺度と `eps` に依存する。
 
 整数版の `is_convex_polygon` は連続する同一点をまとめ、各頂点での曲がる向きと、座標の辞書順で増減が切り替わる回数を確かめる。星形の自己交差、同じ境界の複数周、辺上の折り返し、面積ゼロは `false`。整数版の `convex_hull` では、32点以上で全頂点が厳密な凸角をなす周回順の入力をこの検査で認識し、`O(N)` で辞書順最小の頂点から始まる反時計回りの凸包を返す。一般の点列では従来どおり最悪 `O(N log N)`。
 
@@ -947,10 +949,10 @@ std::optional<Real> circle_center_distance_for_intersection_area(
 
 | API | 内容 |
 |---|---|
-| `triangle_area_from_sides(a, b, c)` | 三辺長からHeronの公式で面積を返す。三角形を作れない場合はNaN。 |
-| `triangle_inradius_from_sides(a, b, c)` | 三辺長から内接円半径を返す。 |
+| `triangle_area_from_sides(a, b, c)` | 三辺長からHeronの公式で面積を返す。細長い三角形や極端な縮尺では、Kahanの変形を辺長で正規化して使う。三角形を作れない場合はNaN。 |
+| `triangle_inradius_from_sides(a, b, c)` | 三辺長から内接円半径を返す。例えば辺長が `1e24L, 1e24L, 1` なら約0.5。 |
 | `triangle_circumradius_from_sides(a, b, c)` | 三辺長から外接円半径を返す。 |
-| `is_triangle_sides(a, b, c, eps)` | 三辺長が非退化三角形を作るか判定する。 |
+| `is_triangle_sides(a, b, c, eps)` | 三辺長が三角形を作るか判定する。最長辺の長さに `eps` を掛けた許容差を使う。退化を除くには `eps=0` を指定する。 |
 | `is_right_triangle_sides(a, b, c)` | 正の整数三辺が直角三角形を作るか厳密に判定する。 |
 | `pythagorean_triple_with_leg(leg)` | 指定した正整数を一辺として含むピタゴラス三つ組を返す。`leg < 3` は例外。 |
 | `minimum_regular_polygon_area_through_three_points(a, b, c, maximum_sides, eps)` | 三点を頂点に持つ最小辺数の正多角形を探し、その面積を返す。見つからなければNaN。 |
