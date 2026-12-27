@@ -38,6 +38,8 @@ int main(){
     measure("sites 100k",sites);
     for(int i=0;i<100000;i++)p[i]={i,I64(i)*i};
     measure("sites parabola 100k",sites);
+    Vec<PtI> same(100000,PtI{12,34});
+    measure("build identical 100k",[&]{t.reset(same);return t.range_search(0,0,0,0).size();});
     p.resize(500);
     auto angle=[&]{return maximum_angle_degrees(p);};
     measure("angle parabola 500",angle);

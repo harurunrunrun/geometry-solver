@@ -1822,7 +1822,9 @@ else r=m;}Real c=cross(p[(l+1)%n]-p[l],q-p[l]);if(c<-eps)return Loc::Outside;if(
 namespace detail{
 template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e,Vec<size_t>*ids=nullptr){
   constexpr bool exact=std::is_base_of_v<PtI,P>;
-  std::sort(p.begin(),p.end(),[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
+  auto less=[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.y<b.y);};
+  bool sorted=std::is_sorted(p.begin(),p.end(),less);
+  if(!sorted)std::sort(p.begin(),p.end(),less);
   if constexpr(exact&&!std::is_same_v<P,PtI>)if(ids){
     ids->resize(p.size());
     for(size_t i=0;i<p.size();++i){(*ids)[i]=p[i].i;p[i].i=i;}
@@ -1837,6 +1839,7 @@ template<class P>Vec<P>hull(Vec<P>p,bool keep,Real e,Vec<size_t>*ids=nullptr){
     else{P d=p.back()-p[0],v=q-p[0];return !(fabs(cross(d,v))>e*(1+length(d)*length(v)));}
   }))return p;
   Vec<P>h;
+  if(sorted)h.reserve(p.size()+1);
   auto bad=[&](P a,P b,P c){
     if constexpr(exact){int z=orient(a,b,c);return keep?z<0:z<=0;}
     else{Real z=cross(b-a,c-b);return keep?z<-e:z<=e;}
@@ -1942,7 +1945,7 @@ int build(int l,int r){
     y=std::min(y,b);Y=std::max(Y,b);
   }
   bool h=U64(X)-x>U64(Y)-y;
-  std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[h](auto&a,auto&b){return h?a.p.x<b.p.x:a.p.y<b.p.y;});
+  if(x!=X||y!=Y)std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[h](auto&a,auto&b){return h?a.p.x<b.p.x:a.p.y<b.p.y;});
   auto&a=v[m];
   a={a.p,a.id,build(l,m),build(m+1,r),x,X,y,Y};
   return m;
@@ -1993,11 +1996,66 @@ Real x=(d*d+r*r-R*R)/(2*d*r),y=(d*d+R*R-r*r)/(2*d*R);x=std::max<Real>(-1,std::mi
 inline Real circle_polygon_intersection_area(const CircleR&c,const Vec<PtR>&p){Real r=c.radius,r2=r*r,ans=0;auto f=[&](PtR a,PtR b){a=a-c.center;b=b-c.center;PtR d=b-a;Real A=norm2(d),B=2*dot(a,d),C=norm2(a)-r2;Vec<Real>t{0,1};Real D=B*B-4*A*C;
 if(A>0&&D>0){Real z=std::sqrt(D);Real u=(-B-z)/(2*A),v=(-B+z)/(2*A);if(0<u&&u<1)t.push_back(u);if(0<v&&v<1)t.push_back(v);}std::sort(t.begin(),t.end());Real s=0;for(size_t i=0;
 i+1<t.size();++i){PtR x=a+d*t[i],y=a+d*t[i+1],m=a+d*((t[i]+t[i+1])/2);if(norm2(m)<=r2)s+=cross(x,y)/2;else s+=r2*std::atan2(cross(x,y),dot(x,y))/2;}return s;};for(size_t i=0;i<p.size();++i)ans+=f(p[i],p[(i+1)%p.size()]);return fabs(ans);}
-inline I64 lattice_polygon_boundary_points(const Vec<PtI>&p){auto g=[](I64 a,I64 b){a=std::llabs(a);b=std::llabs(b);while(b){I64 t=a%b;a=b;b=t;}return a;};I64 s=0;for(size_t i=0;
-i<p.size();++i)s+=g(p[(i+1)%p.size()].x-p[i].x,p[(i+1)%p.size()].y-p[i].y);return s;}
-inline I128 polygon_area2_exact(const Vec<PtI>&p){I128 s=0;for(size_t i=0;i<p.size();++i)s+=(I128)p[i].x*p[(i+1)%p.size()].y-(I128)p[i].y*p[(i+1)%p.size()].x;return s;}
-inline I64 lattice_polygon_interior_points(const Vec<PtI>&p){I128 a=polygon_area2_exact(p);if(a<0)a=-a;I64 b=lattice_polygon_boundary_points(p);return(I64)((a-b+2)/2);}
-
+namespace detail{
+inline I64 checked_count(U128 v){
+    if(v>Lim<I64>::max())throw std::overflow_error("count");
+    return v;
+}
+inline U128 boundary(const Vec<PtI>&p){
+  if(p.empty())return 0;
+  auto diff=[](I64 x,I64 y){return x>y?U64(x)-y:U64(y)-x;};
+  PtI a=p.back();
+  U128 s=0;
+  for(auto b:p){
+    U64 x=diff(a.x,b.x),y=diff(a.y,b.y);
+    s+=!x||!y?(x|y):x==1||y==1?1:std::gcd(x,y);
+    a=b;
+  }
+  return s;
+}
+}
+inline I64 lattice_polygon_boundary_points(const Vec<PtI>&p){
+  return detail::checked_count(detail::boundary(p));
+}
+namespace detail{
+inline std::pair<I64,I128> shoelace(const Vec<PtI>&p){
+  if(p.empty())return{};
+  PtI a=p.back();
+  I128 s=0;
+  I64 carry=0;
+  for(auto b:p){
+    I128 d=detail::det(a,b);
+    // Each signed wrap contributes +/- 2^128 and later edges may cancel it.
+    if(__builtin_add_overflow(s,d,&s))carry+=d>0?1:-1;
+    a=b;
+  }
+  return{carry,s};
+}
+inline U128 pick(const Vec<PtI>&p,bool closed){
+  auto [hi,s]=shoelace(p);
+  U128 lo=s,b=boundary(p);
+  hi-=s<0;
+  if(hi<0){lo=-lo;hi=-hi-(lo!=0);}
+  if(hi>1)throw IntegerOverflow();
+  // A simple ring needs at most 129 bits. Twice its area and b have equal parity.
+  U128 n=((U128(hi)<<127)|(lo>>1))+1-b/2;
+  if(closed&&__builtin_add_overflow(n,b,&n))throw IntegerOverflow();
+  return n;
+}
+}
+inline I128 polygon_area2_exact(const Vec<PtI>&p){
+  auto [hi,s]=detail::shoelace(p);
+  if(hi)throw IntegerOverflow();
+  return s;
+}
+inline I64 lattice_polygon_interior_points_with_holes(const Vec<PtI>&p,const Vec<Vec<PtI>>&holes){
+  U128 n=detail::pick(p,false);
+  for(auto&h:holes)if(__builtin_sub_overflow(n,detail::pick(h,true),&n))throw IntegerOverflow();
+  return detail::checked_count(n);
+}
+inline I64 lattice_polygon_interior_points(const Vec<PtI>&p){
+  return detail::checked_count(detail::pick(p,false));
+}
 
 struct HalfPlaneR{PtR a{},b{};};
 class TranslatedConvexIntersectionI{struct E{PtI a,e;I128 z;};Vec<E>v;
@@ -2050,10 +2108,6 @@ inline U128 disk(I64 cx,I64 cy,I64 r,I64 s,I64 w=0,I64 h=0,bool open=false){
         }
     }
     return total;
-}
-inline I64 checked_count(U128 v){
-    if(v>Lim<I64>::max())throw std::overflow_error("count");
-    return v;
 }
 }
 inline I64 count_lattice_rectangles_in_circle_scaled(I64 x,I64 y,I64 r,I64 w,I64 h,I64 s=10000){
@@ -2535,7 +2589,7 @@ inline Vec<Real> nearest_site_direction_probabilities(const Vec<PtI>&p){
     auto x=h[(i+n-1)%n],y=h[i],z=h[(i+1)%n];
     auto d=[](PtI a,PtI b){return PtR{Real(I128(a.x)-b.x),Real(I128(a.y)-b.y)};};
     Real w=n<3?1.L/n:atan2l(detail::area(x,y,z),dot(d(y,x),d(z,y)))/(2*acosl(-1));
-    size_t j=y.i;
+    size_t j=y.i+1;
     while(j<p.size()&&p[ids[j]].x==y.x&&p[ids[j]].y==y.y)++j;
     for(size_t k=y.i;k<j;++k)r[ids[k]]=w/(j-y.i);
   }

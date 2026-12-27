@@ -16,7 +16,7 @@ def measure(exe):
     return rows
 
 
-def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds=False, minkowski=False, lines=False, packing=False, directions=False):
+def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds=False, minkowski=False, lines=False, packing=False, directions=False, pick=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -40,6 +40,8 @@ def compare(base, mode, tmp, spatial=False, lattice=False, extrema=False, bounds
         source = root / "tests" / "packing_benchmark.cpp"
     if directions:
         source = root / "tests" / "directions_benchmark.cpp"
+    if pick:
+        source = root / "tests" / "pick_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
     for exe, include in zip(programs, (tmp, root)):
         subprocess.run(
@@ -72,6 +74,7 @@ if __name__ == "__main__":
     group.add_argument("--lines", action="store_true", help="time weighted lines, segment cover and angle ranges")
     group.add_argument("--packing", action="store_true", help="time three-center packing")
     group.add_argument("--directions", action="store_true", help="time angles, probabilities and clustered KD-tree searches")
+    group.add_argument("--pick", action="store_true", help="time signed area and lattice polygon counts")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.extrema, args.bounds, args.minkowski, args.lines, args.packing, args.directions)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.extrema, args.bounds, args.minkowski, args.lines, args.packing, args.directions, args.pick)

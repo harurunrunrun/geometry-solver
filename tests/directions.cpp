@@ -48,6 +48,14 @@ static void angles(const Points& p){
 
 int main(){
     constexpr I64 l=LLONG_MIN,h=LLONG_MAX;
+    Points equal(4096,{l,h});
+    KdTree2D tree(equal);
+    auto ids=tree.range_search(l,l,h,h);
+    assert(ids.size()==equal.size());
+    for(size_t i=0;i<ids.size();i++)assert(ids[i]==int(i));
+    assert(tree.range_search(l,l,0,h-1).empty());
+    assert(tree.bottleneck_distance2().second==0);
+    probabilities(equal,Vec<Real>(equal.size(),1.L/equal.size()));
     probabilities({},{});
     probabilities({{0,0}},{1});
     probabilities({{1,0},{1,0},{1,0}},{1.L/3,1.L/3,1.L/3});

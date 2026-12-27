@@ -41,6 +41,7 @@ int main() {
 - `python3 tests/compare.py e2f9c70 --lines` は、直線上の重みの最大化、線分の併合、偏角の集計を比較する。`--mode 0` で固定幅整数版に切り替えられる。
 - `python3 tests/compare.py 8a89fe8 --packing` は、各1,024点の乱数点、格子点、円周を整数に丸めた点、共線点、離れた二群、重複点で三中心の最小二乗距離の最大値を比較する。入力生成を除き、KD木の構築を含めて測定する。
 - `python3 tests/compare.py 82771f1 --directions` は、KD木の構築・矩形検索、三点の向き、最近点の方向確率、最大角、二群に分かれた点の三中心探索を比較する。三中心探索は横に離れた65,536点と縦に離れた8,192点を使い、木の構築を含める。実数の比較には有効数字12桁の集計値を使う。
+- `python3 tests/compare.py 45143cf --pick` は、放物線、階段状の輪郭、不規則な折れ線を閉じた約10万頂点の格子多角形で符号付き面積の2倍、境界格子点数、内部格子点数を比較する。同じコミットと `--directions` で、全点が同じ位置にある場合のKD木構築と、整列済みの入力を含む方向確率の計算も比較できる。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -930,12 +931,30 @@ Real maximum_equal_circle_radius_in_triangle(
 | `polygon_area2_exact(polygon)` | 整数多角形の符号付き面積の2倍を `__int128` で返す。 |
 | `lattice_polygon_boundary_points(polygon)` | 格子多角形の境界上の格子点数。 |
 | `lattice_polygon_interior_points(polygon)` | Pickの定理で内部格子点数を返す。 |
+| `lattice_polygon_interior_points_with_holes(outer, holes)` | 外周とすべての穴の境界を除いた領域の格子点数を返す。 |
 | `parse_fixed_decimal(text, digits)` | 小数文字列を `10^digits` 倍した整数へ変換する。 |
 | `integer_sqrt_floor(value)` | 符号なし128ビット整数の平方根の床。 |
 | `count_lattice_points_in_circle_scaled(cx, cy, radius, scale)` | 固定小数で表した円の内部・円周上にある整数格子点を数える。 |
 | `count_lattice_points_in_annulus_scaled(cx, cy, lo, hi, scale)` | 中心からの距離が内半径 lo 以上、外半径 hi 以下の整数格子点を数える。両円周を含む。lo と hi を等しくすれば円周上だけを数えられる。 |
 | `count_lattice_rectangles_in_circle_scaled(cx, cy, radius, w, h, scale)` | 幅の半分が w、高さの半分が h で座標軸に平行な長方形を、中心が整数格子点になるように置く。全体が円に収まる配置数を返す。接触も含む。 |
 | `count_unit_squares_in_circle(radius)` | 原点中心・整数半径の円に完全に含まれる、中心が整数格子点で座標軸に平行な単位正方形の個数を数える。 |
+
+#### 格子多角形と穴
+
+外周と各穴には単純な格子多角形の頂点を周回順に渡す。時計回り、反時計回りのどちらも使える。穴は外周の内部にあり、外周と接せず、穴どうしも交差・接触・包含しないことを前提とする。これらの条件の検査は行わない。
+
+```cpp
+using Ring = std::vector<gs::PointI>;
+Ring outer{{0,0}, {6,0}, {6,6}, {0,6}};
+Ring hole{{2,2}, {4,2}, {4,4}, {2,4}};
+auto n = gs::lattice_polygon_interior_points_with_holes(outer, {hole}); // 16
+```
+
+外周の内部には25点ある。穴の内部の1点と境界の8点を除くため、結果は16点になる。穴が複数ある場合も各穴について境界を含めた格子点数を差し引く。全頂点数を N とすると時間は固定幅整数の演算で `O(N)`、入力を除く補助領域は `O(1)`。
+
+座標は `long long` の全域に対応する。`polygon_area2_exact` は途中の加算で生じる桁上がりと桁下がりを記録し、最終結果が符号付き128ビットに収まらない場合は `IntegerOverflow` を送出する。格子点数の計算では各輪郭の面積の2倍を最大129ビットで扱い、最後に `long long` の範囲を検査する。範囲外なら `std::overflow_error` を送出する。例えば x 座標が `LLONG_MIN` から `LLONG_MAX` に及ぶ高さ1の長方形は、境界点数が範囲外でも内部点数を0と求められる。
+
+#### 円と円環
 
 円に関する `_scaled` 関数では中心座標、半径、長方形の半幅・半高さをすべて正整数 `scale` 倍して渡す。既定の倍率は10,000。半径は二乗せずに指定する。例えば `count_lattice_points_in_annulus_scaled(0, 0, 5, 5, 1)` は12を返す。
 
