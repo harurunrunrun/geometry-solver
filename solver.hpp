@@ -187,7 +187,8 @@
 #endif
 #endif
 namespace gs{
-using std::nullopt;using std::fabs;
+using std::pair,std::nullopt,std::fabs;
+using BadArg=std::invalid_argument;using DomainErr=std::domain_error;
 using I64=long long;using U64=unsigned long long;using I128=__int128;using U128=__uint128_t;
 template<class T>using Lim=std::numeric_limits<T>;
 template<class T>using Opt=std::optional<T>;
@@ -203,8 +204,8 @@ static Ci from(I128 v){Ci r;r.value=v;return r;}
 friend Ci operator+(Ci a,Ci b){I128 r;if(__builtin_add_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
 friend Ci operator-(Ci a,Ci b){I128 r;if(__builtin_sub_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
 friend Ci operator*(Ci a,Ci b){I128 r;if(__builtin_mul_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
-friend Ci operator/(Ci a,Ci b){if(!b.value)throw std::domain_error("integer division by zero");constexpr I128 mn=Lim<I128>::min();if(a.value==mn&&b.value==-1)throw IntegerOverflow();return from(a.value/b.value);}
-friend Ci operator%(Ci a,Ci b){if(!b.value)throw std::domain_error("integer modulo by zero");constexpr I128 mn=Lim<I128>::min();if(a.value==mn&&b.value==-1)return from(0);return from(a.value%b.value);}
+friend Ci operator/(Ci a,Ci b){if(!b.value)throw DomainErr("integer division by zero");constexpr I128 mn=Lim<I128>::min();if(a.value==mn&&b.value==-1)throw IntegerOverflow();return from(a.value/b.value);}
+friend Ci operator%(Ci a,Ci b){if(!b.value)throw DomainErr("integer modulo by zero");constexpr I128 mn=Lim<I128>::min();if(a.value==mn&&b.value==-1)return from(0);return from(a.value%b.value);}
 friend Ci operator-(Ci a){I128 r;if(__builtin_sub_overflow((I128)0,a.value,&r))throw IntegerOverflow();return from(r);}
 friend Ci operator<<(Ci a,int b){if(b<0||b>=127)throw IntegerOverflow();if(!a.value)return a;I128 r;if(__builtin_mul_overflow(a.value,(I128)((U128)1<<b),&r))throw IntegerOverflow();return from(r);}
 friend Ci operator>>(Ci a,int b){if(b<0||b>=128)throw IntegerOverflow();return from(a.value>>b);}Ci&operator+=(Ci b){return*this=*this+b;}Ci&operator-=(Ci b){return*this=*this-b;}Ci&operator*=(Ci b){return*this=*this*b;}
@@ -228,7 +229,7 @@ return Real(I128(x));
 #endif
 }
 struct Rational{Integer num{0};Integer den{1};Rational()=default;Rational(I64 v):num(v),den(1){}Rational(Integer n,Integer d):num(std::move(n)),den(std::move(d)){normalize();}
-void normalize(){if(den==1)return;if(den==0)throw std::domain_error("Rational denominator is zero");if(den<0){num=-num;den=-den;}if(num==0){den=1;return;}Integer g=integer_gcd(num,den);if(g!=1){num/=g;den/=g;}}
+void normalize(){if(den==1)return;if(den==0)throw DomainErr("Rational denominator is zero");if(den<0){num=-num;den=-den;}if(num==0){den=1;return;}Integer g=integer_gcd(num,den);if(g!=1){num/=g;den/=g;}}
 bool is_zero()const{return num==0;}
 int sign()const{return integer_sign(num);}
 Real to_real()const{if(is_zero())return 0;Real n=integer_to_real(num);return den==1?n:n/integer_to_real(den);}
@@ -253,7 +254,7 @@ friend Rational operator+(const Rational&a,const Rational&b){return sum(a,b,fals
 friend Rational operator-(const Rational&a,const Rational&b){return sum(a,b,true);}
 friend Rational operator*(const Rational&a,const Rational&b){if(a.is_zero()||b.is_zero())return{};if(a.den==1&&b.den==1)return Rational(a.num*b.num,1);Integer g=integer_gcd(a.num,b.den),h=integer_gcd(b.num,a.den);
 return reduced((a.num/g)*(b.num/h),(a.den/h)*(b.den/g));}
-friend Rational operator/(const Rational&a,const Rational&b){if(b.is_zero())throw std::domain_error("Division by zero Rational");if(a.is_zero())return{};if(a.den==1&&b.den==1)return Rational(a.num,b.num);
+friend Rational operator/(const Rational&a,const Rational&b){if(b.is_zero())throw DomainErr("Division by zero Rational");if(a.is_zero())return{};if(a.den==1&&b.den==1)return Rational(a.num,b.num);
 Integer g=integer_gcd(a.num,b.num),h=integer_gcd(b.den,a.den);return reduced((a.num/g)*(b.den/h),(a.den/h)*(b.num/g));}Rational operator-()const{return reduced(-num,den);}Rational&operator+=(const Rational&ey){return*this=*this+ey;}
 Rational&operator-=(const Rational&ey){return*this=*this-ey;}Rational&operator*=(const Rational&ey){return*this=*this*ey;}Rational&operator/=(const Rational&ey){return*this=*this/ey;}
 friend bool operator==(const Rational&a,const Rational&b){return a.num==b.num&&a.den==b.den;}
@@ -271,11 +272,11 @@ if(x==0)return "0";I128 raw=I128(x);bool neg=raw<0;U128 u=neg?(U128)(-(raw+1))+1
 }
 inline std::ostream&operator<<(std::ostream&os,const Rat&r){os<<integer_to_string(r.num);if(r.den!=1)os<<'/'<<integer_to_string(r.den);return os;}
 inline Rat rational_abs(const Rat&x){return x.sign()<0?-x:x;}
-inline Integer integer_sqrt_floor(const Integer&n){if(n<0)throw std::domain_error("integer square root of negative value");if(n<2)return n;Integer x=n;Integer y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+inline Integer integer_sqrt_floor(const Integer&n){if(n<0)throw DomainErr("integer square root of negative value");if(n<2)return n;Integer x=n;Integer y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
 inline Opt<Rat>rational_sqrt_exact(const Rat&x){if(x.sign()<0)return nullopt;Integer a=integer_sqrt_floor(x.num);Integer b=integer_sqrt_floor(x.den);if(a*a!=x.num||b*b!=x.den)return nullopt;return Rat(a,b);}
-inline Opt<std::pair<Rat,Rat>>rational_sqrt_enclosure(const Rat&x){if(x.sign()<0)return nullopt;if(auto exact=rational_sqrt_exact(x))return std::pair{*exact,*exact};
+inline Opt<pair<Rat,Rat>>rational_sqrt_enclosure(const Rat&x){if(x.sign()<0)return nullopt;if(auto exact=rational_sqrt_exact(x))return pair{*exact,*exact};
 #if GS_USE_CPP_INT
-constexpr int ip=48;Integer ac=Integer(1)<<ip;Integer hp=x.num*ac*ac;Integer j5=hp/x.den;Integer gg=integer_sqrt_floor(j5);Rat lower(gg,ac);Rat upper(gg+1,ac);return std::pair{lower,upper};
+constexpr int ip=48;Integer ac=Integer(1)<<ip;Integer hp=x.num*ac*ac;Integer j5=hp/x.den;Integer gg=integer_sqrt_floor(j5);Rat lower(gg,ac);Rat upper(gg+1,ac);return pair{lower,upper};
 #else
 return nullopt;
 #endif
@@ -295,8 +296,8 @@ template<class T>inline T norm2(const Vec2<T>&a){return dot(a,a);}
 template<class T>inline T distance2(const Vec2<T>&a,const Vec2<T>&b){return norm2(a-b);}
 template<class T>inline T circle_power(const Vec2<T>&p,const Vec2<T>&center,const T&rad2){return distance2(p,center)-rad2;}using PointR=Vec2<Real>;using PtR=PointR;
 using PointI=Vec2<I64>;using PtI=PointI;
-inline std::pair<int,U128>f4a(I128 a,I128 b){if(!a||!b)return{0,0};int sign=(a<0)^(b<0)?-1:1;auto magnitude=[](I128 v){return v<0?(U128)(-(v+1))+1:(U128)v;};return{sign,magnitude(a)*magnitude(b)};}
-inline int f4b(std::pair<int,U128>a,std::pair<int,U128>b){if(!a.first)return b.first;if(!b.first)return a.first;if(a.first==b.first)return a.first;if(a.second==b.second)return 0;return a.second>b.second?a.first:b.first;}
+inline pair<int,U128>f4a(I128 a,I128 b){if(!a||!b)return{0,0};int sign=(a<0)^(b<0)?-1:1;auto magnitude=[](I128 v){return v<0?(U128)(-(v+1))+1:(U128)v;};return{sign,magnitude(a)*magnitude(b)};}
+inline int f4b(pair<int,U128>a,pair<int,U128>b){if(!a.first)return b.first;if(!b.first)return a.first;if(a.first==b.first)return a.first;if(a.second==b.second)return 0;return a.second>b.second?a.first:b.first;}
 namespace detail{
 inline I128 det(PtI a,PtI b){return I128(a.x)*b.y-I128(a.y)*b.x;}
 inline int edge_cross(PtI a,PtI b,PtI c,PtI d){
@@ -731,9 +732,9 @@ inline Up operator-(const Up&a){Up r=a;for(auto&x:r.coefficient)x=-x;return r;}
 inline Up operator*(const Up&a,const Up&b){if(a.is_zero()||b.is_zero())return{};Up r;r.coefficient.assign(a.degree()+b.degree()+1,Rat(0));for(int i=0;i<=a.degree();++i)for(int j=0;
 j<=b.degree();++j)r.coefficient[i+j]+=a.coefficient[i]*b.coefficient[j];r.trim();return r;}
 inline Up operator*(const Up&a,const Rat&k){if(a.is_zero()||k.is_zero())return{};Up r=a;for(auto&x:r.coefficient)x*=k;r.trim();return r;}
-inline Up operator/(const Up&a,const Rat&k){if(k.is_zero())throw std::domain_error("polynomial division by zero scalar");Up r=a;for(auto&x:r.coefficient)x/=k;r.trim();return r;}
+inline Up operator/(const Up&a,const Rat&k){if(k.is_zero())throw DomainErr("polynomial division by zero scalar");Up r=a;for(auto&x:r.coefficient)x/=k;r.trim();return r;}
 inline Up poly_shift_scale(const Up&p,int i5,const Rat&ac){if(p.is_zero()||ac.is_zero())return{};Up r;r.coefficient.assign(p.coefficient.size()+i5,Rat(0));for(int i=0;i<=p.degree();++i)r.coefficient[i+i5]=p.coefficient[i]*ac;r.trim();return r;}
-inline std::pair<Up,Up>poly_divmod(Up a,const Up&b){if(b.is_zero())throw std::domain_error("polynomial division by zero");Up q;if(a.degree()<b.degree())return{q,a};q.coefficient.assign(a.degree()-b.degree()+1,Rat(0));
+inline pair<Up,Up>poly_divmod(Up a,const Up&b){if(b.is_zero())throw DomainErr("polynomial division by zero");Up q;if(a.degree()<b.degree())return{q,a};q.coefficient.assign(a.degree()-b.degree()+1,Rat(0));
 while(!a.is_zero()&&a.degree()>=b.degree()){int i5=a.degree()-b.degree();Rat ec=a.leading()/b.leading();q.coefficient[i5]=ec;
 a.coefficient.pop_back();
 for(int j=0;j<b.degree();++j)a.coefficient[i5+j]-=b.coefficient[j]*ec;
@@ -983,7 +984,7 @@ static_assert(MAX_V>=2*MAX_P,"MAX_V must allow two coordinates per point");
 struct Context{Arr<PointState,MAX_P>point{};Arr<int,MAX_P>representative{};Arr<int,MAX_P>x_var{};Arr<int,MAX_P>y_var{};int nv{0};bool inconsistent{false};bool frame_normalized{false};bool frame_positive_x{false};Pid frame_origin{};
 Pid frame_axis{};};
 struct Lowered{Vec<Poly>eqs;Vec<Poly>geq;Vec<Poly>gtr;Arr<bool,MAX_V>has_lower{};Arr<bool,MAX_V>has_upper{};ExactRow lower_bound{};ExactRow upper_bound{};};
-public:static constexpr int RAW_COORDINATES=2*MAX_P;using RawAffine=Aff<RAW_COORDINATES>;using RawPolynomial=Qp<RAW_COORDINATES>;Pid point(){if(ap>=MAX_P)throw std::length_error("GS_MAX_POINTS exceeded");return Pid{uint16_t(ap++)};}
+public:static constexpr int RAW_COORDINATES=2*MAX_P;using RawAffine=Aff<RAW_COORDINATES>;using RawPolynomial=Qp<RAW_COORDINATES>;private:using Raw=RawPolynomial;public:Pid point(){if(ap>=MAX_P)throw std::length_error("GS_MAX_POINTS exceeded");return Pid{uint16_t(ap++)};}
 Pid point(const Rat&x,const Rat&y){Pid p=point();fix(p,x,y);return p;}
 Pid point(I64 x,I64 y){return point(Rat(x),Rat(y));}
 void fix(Pid p,const Rat&x,const Rat&y){chkPt(p);auto&s=hb[p.value];if((s.x_known&&s.x!=x)||(s.y_known&&s.y!=y))c9=true;s.x_known=s.y_known=true;s.x=x;s.y=y;addC({Ck::FixPoint,{p},{x,y}});}
@@ -1000,16 +1001,16 @@ Cid add_distance2(Pid a,Pid b,I64 d2){return add_distance2(a,b,Rat(d2));}
 Cid add_same_distance(Pid a,Pid b,Pid c0,Pid d){return addC({Ck::SameDistance,{a,b,c0,d}});}
 Cid add_midpoint(Pid m,Pid a,Pid b){Cid id=addC({Ck::Midpoint,{m,a,b}});add_construction({Kk::Midpoint,{m},{a,b},{},1,2});
 return id;}
-Cid add_division_point(Pid p,Pid a,Pid b,const Rat&wa,const Rat&wb){if((wa+wb).is_zero())throw std::domain_error("Division point has zero total weight");Cid id=addC({Ck::DivisionPoint,{p,a,b},{wa,wb}});add_construction({Kk::DivisionPoint,{p},{a,b},{wa,wb},1,2});return id;}
-Cid add_centroid(Pid g,Pid a,Pid b,Pid c0){Cid id=addC({Ck::Centroid,{g,a,b,c0}});add_construction({Kk::Centroid,{g},{a,b,c0},{},1,3});return id;}Arr<Cid,2>add_barycentric_point(Pid p,Pid a,Pid b,Pid c,const Rat&wa,const Rat&wb,const Rat&wc){Rat total=wa+wb+wc;if(total.is_zero())throw std::domain_error("barycentric weights sum to zero");
+Cid add_division_point(Pid p,Pid a,Pid b,const Rat&wa,const Rat&wb){if((wa+wb).is_zero())throw DomainErr("Division point has zero total weight");Cid id=addC({Ck::DivisionPoint,{p,a,b},{wa,wb}});add_construction({Kk::DivisionPoint,{p},{a,b},{wa,wb},1,2});return id;}
+Cid add_centroid(Pid g,Pid a,Pid b,Pid c0){Cid id=addC({Ck::Centroid,{g,a,b,c0}});add_construction({Kk::Centroid,{g},{a,b,c0},{},1,3});return id;}Arr<Cid,2>add_barycentric_point(Pid p,Pid a,Pid b,Pid c,const Rat&wa,const Rat&wb,const Rat&wc){Rat total=wa+wb+wc;if(total.is_zero())throw DomainErr("barycentric weights sum to zero");
 auto ex=raw_x(p)*total-raw_x(a)*wa-raw_x(b)*wb-raw_x(c)*wc;auto ey=raw_y(p)*total-raw_y(a)*wa-raw_y(b)*wb-raw_y(c)*wc;return linear_pair(ex,ey);}
 Cid add_on_line(Pid p,Pid a,Pid b){return addC({Ck::OnLine,{p,a,b}});}
 Cid add_on_segment(Pid p,Pid a,Pid b){return addC({Ck::OnSegment,{p,a,b}});}Arr<Cid,2>add_on_ray(Pid p,Pid origin,Pid through){auto collinear_id=add_collinear(origin,through,p);
 auto direction=raw_dot(origin,p,origin,through);auto range_id=add_polynomial_greater_equal_zero(direction);return{collinear_id,range_id};}
-Cid add_dot(Pid a,Pid b,Pid c,Pid d,const Rat&v){return add_polynomial_equal_zero(raw_dot(a,b,c,d)-RawPolynomial::constant_poly(v));}
-Cid add_area2(Pid a,Pid b,Pid c,const Rat&v){return add_polynomial_equal_zero(raw_cross(a,b,a,c)-RawPolynomial::constant_poly(v));}
+Cid add_dot(Pid a,Pid b,Pid c,Pid d,const Rat&v){return add_polynomial_equal_zero(raw_dot(a,b,c,d)-Raw::constant_poly(v));}
+Cid add_area2(Pid a,Pid b,Pid c,const Rat&v){return add_polynomial_equal_zero(raw_cross(a,b,a,c)-Raw::constant_poly(v));}
 void add_tangent_point(Pid t,Pid p,Pid o,const Rat&r2){
-	if(r2.sign()<=0)throw std::invalid_argument("radius");
+	if(r2.sign()<=0)throw BadArg("radius");
 	add_on_circle(t,o,r2);add_dot(o,t,o,p,r2);
 }
 void add_square_ccw(Pid a,Pid b,Pid c,Pid d){
@@ -1030,8 +1031,8 @@ void add_distance2_range(Pid a,Pid b,const Rat&lo,const Rat&hi){
 	if(lo==hi)add_distance2(a,b,lo);
 	else{add_outside_circle(a,b,lo);add_inside_circle(a,b,hi);}
 }
-Cid add_x_range(Pid p,const Rat&lower,const Rat&upper){if(upper<lower)throw std::invalid_argument("x range has lower > upper");return addC({Ck::CoordinateXRange,{p},{lower,upper}});}
-Cid add_y_range(Pid p,const Rat&lower,const Rat&upper){if(upper<lower)throw std::invalid_argument("y range has lower > upper");
+Cid add_x_range(Pid p,const Rat&lower,const Rat&upper){if(upper<lower)throw BadArg("x range has lower > upper");return addC({Ck::CoordinateXRange,{p},{lower,upper}});}
+Cid add_y_range(Pid p,const Rat&lower,const Rat&upper){if(upper<lower)throw BadArg("y range has lower > upper");
 return addC({Ck::CoordinateYRange,{p},{lower,upper}});}
 Cid add_x_range(Pid p,I64 lower,I64 upper){return add_x_range(p,Rat(lower),Rat(upper));}
 Cid add_y_range(Pid p,I64 lower,I64 upper){return add_y_range(p,Rat(lower),Rat(upper));}
@@ -1044,18 +1045,18 @@ void add_chebyshev_distance_le(Pid a,Pid b,const Rat&r){
 }
 void add_inside_ccw_triangle(Pid p,Pid a,Pid b,Pid c){add_left_of(p,a,b);add_left_of(p,b,c);add_left_of(p,c,a);}
 void add_inside_or_boundary_ccw_triangle(Pid p,Pid a,Pid b,Pid c){add_left_or_on(p,a,b);add_left_or_on(p,b,c);add_left_or_on(p,c,a);}
-void add_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw std::invalid_argument("convex polygon needs at least three vertices");for(size_t i=0;
+void add_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw BadArg("convex polygon needs at least three vertices");for(size_t i=0;
 i<polygon.size();++i)add_left_of(p,polygon[i],polygon[(i+1)%polygon.size()]);}
-void add_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw std::invalid_argument("convex polygon needs at least three vertices");for(size_t i=0;
+void add_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw BadArg("convex polygon needs at least three vertices");for(size_t i=0;
 i<polygon.size();++i)add_left_or_on(p,polygon[i],polygon[(i+1)%polygon.size()]);}
 void add_line_circle_tangent_at(Pid t,Pid a,Pid b,Pid o,const Rat&g8){add_on_line(t,a,b);add_on_circle(t,o,g8);add_perpendicular(o,t,a,b);add_not_equal_point(a,b);}
 void add_circle_circle_tangent_at(Pid t,Pid cu,const Rat&e3,Pid ck,const Rat&di){add_on_circle(t,cu,e3);add_on_circle(t,ck,di);add_collinear(cu,t,ck);add_not_equal_point(cu,ck);}
 void add_internal_angle_bisector_ccw(Pid i,Pid ic,Pid jr,Pid a,Pid b,Pid c){add_on_line(ic,a,b);add_perpendicular(i,ic,a,b);add_on_line(jr,a,c);add_perpendicular(i,jr,a,c);add_same_distance(i,ic,i,jr);add_left_of(i,a,b);add_right_of(i,a,c);}
 void add_incenter_ccw(Pid i,Pid ic,Pid jq,Pid jp,Pid a,Pid b,Pid c){add_on_line(ic,a,b);add_perpendicular(i,ic,a,b);add_on_line(jq,b,c);add_perpendicular(i,jq,b,c);add_on_line(jp,c,a);add_perpendicular(i,jp,c,a);add_same_distance(i,ic,i,jq);
 add_same_distance(i,ic,i,jp);add_inside_ccw_triangle(i,a,b,c);}
-Cid add_distance_ratio(Pid a,Pid b,Pid c,Pid d,const Rat&numerator,const Rat&denominator){if(denominator.is_zero())throw std::domain_error("distance ratio denominator is zero");
+Cid add_distance_ratio(Pid a,Pid b,Pid c,Pid d,const Rat&numerator,const Rat&denominator){if(denominator.is_zero())throw DomainErr("distance ratio denominator is zero");
 return add_polynomial_equal_zero(raw_dist2(a,b)*(denominator*denominator)-raw_dist2(c,d)*(numerator*numerator));}
-Cid add_signed_area_ratio(Pid a,Pid b,Pid c,Pid d,Pid e,Pid f,const Rat&numerator,const Rat&denominator){if(denominator.is_zero())throw std::domain_error("area ratio denominator is zero");
+Cid add_signed_area_ratio(Pid a,Pid b,Pid c,Pid d,Pid e,Pid f,const Rat&numerator,const Rat&denominator){if(denominator.is_zero())throw DomainErr("area ratio denominator is zero");
 return add_polynomial_equal_zero(raw_cross(a,b,a,c)*denominator-raw_cross(d,e,d,f)*numerator);}Arr<Cid,2>add_equal_vectors(Pid a,Pid b,Pid c,Pid d){auto x=(raw_x(b)-raw_x(a))-(raw_x(d)-raw_x(c));auto y=(raw_y(b)-raw_y(a))-(raw_y(d)-raw_y(c));
 return linear_pair(x,y);}Arr<Cid,2>add_parallelogram(Pid a,Pid b,Pid c,Pid d){return add_equal_vectors(b,a,c,d);}
 Arr<Cid,2>add_rotated_scaled_point(Pid out,Pid input,Pid out_center,Pid input_center,const Rat&real_part,const Rat&imaginary_part){auto ux=raw_x(input)-raw_x(input_center),uy=raw_y(input)-raw_y(input_center);
@@ -1064,14 +1065,14 @@ auto vx=raw_x(out)-raw_x(out_center),vy=raw_y(out)-raw_y(out_center);auto ex=vx-
 auto second=add_rotated_scaled_point(f,c,d,a,real_part,imaginary_part);return{first[0],first[1],second[0],second[1]};}
 RawAffine raw_x(Pid p)const{chkPt(p);return RawAffine::variable_expr(2*p.value);}
 RawAffine raw_y(Pid p)const{chkPt(p);return RawAffine::variable_expr(2*p.value+1);}
-static RawPolynomial raw_linear(const RawAffine&da){RawPolynomial res;res.constant=da.constant;res.linear=da.coefficient;return res;}
-static RawPolynomial raw_product(const RawAffine&a,const RawAffine&b){return affine_product(a,b);}
-RawPolynomial raw_dist2(Pid a,Pid b)const{auto dx=raw_x(a)-raw_x(b),dy=raw_y(a)-raw_y(b);return raw_product(dx,dx)+raw_product(dy,dy);}
-RawPolynomial raw_dot(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vx)+raw_product(uy,vy);}
-RawPolynomial raw_cross(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vy)-raw_product(uy,vx);}
+static Raw raw_linear(const RawAffine&da){Raw res;res.constant=da.constant;res.linear=da.coefficient;return res;}
+static Raw raw_product(const RawAffine&a,const RawAffine&b){return affine_product(a,b);}
+Raw raw_dist2(Pid a,Pid b)const{auto dx=raw_x(a)-raw_x(b),dy=raw_y(a)-raw_y(b);return raw_product(dx,dx)+raw_product(dy,dy);}
+Raw raw_dot(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vx)+raw_product(uy,vy);}
+Raw raw_cross(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vy)-raw_product(uy,vx);}
 private:
-void fill_area(RawPolynomial&res,const Vec<Pid>&polygon)const{
-	if(polygon.size()<3)throw std::invalid_argument("polygon needs at least three vertices");
+void fill_area(Raw&res,const Vec<Pid>&polygon)const{
+	if(polygon.size()<3)throw BadArg("polygon needs at least three vertices");
 	for(auto a:polygon)chkPt(a);
 	auto a=polygon.back();
 	for(auto b:polygon){
@@ -1081,17 +1082,17 @@ void fill_area(RawPolynomial&res,const Vec<Pid>&polygon)const{
 	}
 }
 public:
-RawPolynomial raw_polygon_area2(const Vec<Pid>&polygon)const{RawPolynomial r;fill_area(r,polygon);return r;}
+Raw raw_polygon_area2(const Vec<Pid>&polygon)const{Raw r;fill_area(r,polygon);return r;}
 ValExpr polygon_area2_expr(const Vec<Pid>&polygon){
 	if(bf.size()>=GS_MAX_RAW_POLYNOMIALS)throw std::length_error("GS_MAX_RAW_POLYNOMIALS exceeded");
 	bf.emplace_back();
 	try{fill_area(bf.back(),polygon);}catch(...){bf.pop_back();throw;}
 	return{Vk::RawPolynomial,{},uint16_t(bf.size()-1),{true,true,false,2,false}};
 }
-Cid add_polynomial_equal_zero(const RawPolynomial&poly){return addC({Ck::PolynomialEqualZero,{},{},store_raw_polynomial(poly)});}
-Cid add_polynomial_greater_equal_zero(const RawPolynomial&poly){return addC({Ck::PolynomialGreaterEqualZero,{},{},store_raw_polynomial(poly)});}
-Cid add_polynomial_greater_zero(const RawPolynomial&poly){return addC({Ck::PolynomialGreaterZero,{},{},store_raw_polynomial(poly)});}
-ValExpr raw_value_expr(const RawPolynomial&poly,QueryTrait trait=QueryTrait{false,false,false,0,true}){return{Vk::RawPolynomial,{},store_raw_polynomial(poly),trait};}
+Cid add_polynomial_equal_zero(const Raw&poly){return addC({Ck::PolynomialEqualZero,{},{},store_raw_polynomial(poly)});}
+Cid add_polynomial_greater_equal_zero(const Raw&poly){return addC({Ck::PolynomialGreaterEqualZero,{},{},store_raw_polynomial(poly)});}
+Cid add_polynomial_greater_zero(const Raw&poly){return addC({Ck::PolynomialGreaterZero,{},{},store_raw_polynomial(poly)});}
+ValExpr raw_value_expr(const Raw&poly,QueryTrait trait=QueryTrait{false,false,false,0,true}){return{Vk::RawPolynomial,{},store_raw_polynomial(poly),trait};}
 Kid construct_line_intersection(Pid out,Pid a,Pid b,Pid c,Pid d){add_on_line(out,a,b);add_on_line(out,c,d);
 return add_construction({Kk::LineLineIntersection,{out},{a,b,c,d},{},1,4});}
 Kid construct_foot(Pid out,Pid p,Pid a,Pid b){add_on_line(out,a,b);add_perpendicular(p,out,a,b);return add_construction({Kk::FootOfPerpendicular,{out},{p,a,b},{},1,3});}
@@ -1193,14 +1194,14 @@ Lowered low=lower_constraints(ctx);auto rr=f3d(low,ctx.nv,nullopt);if(rr.status=
 else if(rr.feasibility_certified){out.status=rr.status;out.value=true;out.feasibility_certified=true;out.solution_count=rr.solution_count;out.local_dimension=rr.local_dimension;}
 else if(rr.status==verified||rr.status==sameVal||rr.status==multi){out.status=rr.status;out.value=true;out.feasibility_certified=false;out.solution_count=rr.solution_count;
 out.local_dimension=rr.local_dimension;}else{out.status=rr.status;out.value=false;out.feasibility_certified=false;out.local_dimension=rr.local_dimension;}return out;}catch(const IntegerOverflow&){Proof r;r.status=risk;
-return r;}}Proof prove_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-RawPolynomial::constant_poly(value),0);}
+return r;}}Proof prove_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-Raw::constant_poly(value),0);}
 Proof prove_equal(const ValExpr&expr,I64 value)const{return prove_equal(expr,Rat(value));}
-Proof prove_greater_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-RawPolynomial::constant_poly(value),1);}
+Proof prove_greater_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-Raw::constant_poly(value),1);}
 Proof prove_greater_equal(const ValExpr&expr,I64 value)const{return prove_greater_equal(expr,Rat(value));}
-Proof prove_greater(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-RawPolynomial::constant_poly(value),2);}Proof prove_greater(const ValExpr&expr,I64 value)const{return prove_greater(expr,Rat(value));
-}Proof prove_less_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(RawPolynomial::constant_poly(value)-f41(expr),1);}
+Proof prove_greater(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(f41(expr)-Raw::constant_poly(value),2);}Proof prove_greater(const ValExpr&expr,I64 value)const{return prove_greater(expr,Rat(value));
+}Proof prove_less_equal(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(Raw::constant_poly(value)-f41(expr),1);}
 Proof prove_less_equal(const ValExpr&expr,I64 value)const{return prove_less_equal(expr,Rat(value));}
-Proof prove_less(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(RawPolynomial::constant_poly(value)-f41(expr),2);}Proof prove_less(const ValExpr&expr,I64 value)const{return prove_less(expr,Rat(value));}
+Proof prove_less(const ValExpr&expr,const Rat&value=Rat(0))const{return f43(Raw::constant_poly(value)-f41(expr),2);}Proof prove_less(const ValExpr&expr,I64 value)const{return prove_less(expr,Rat(value));}
 Proof prove_equal_point(Pid a,Pid b)const{return prove_equal(dist2_expr(a,b),0);}Proof prove_not_equal_point(Pid a,Pid b)const{return prove_greater(dist2_expr(a,b),0);}
 Proof prove_same_distance(Pid a,Pid b,Pid c,Pid d)const{return f43(raw_dist2(a,b)-raw_dist2(c,d),0);}Proof prove_collinear(Pid a,Pid b,Pid c)const{return prove_equal(cross_expr(a,b,a,c),0);}
 Proof prove_parallel(Pid a,Pid b,Pid c,Pid d)const{return prove_equal(cross_expr(a,b,c,d),0);}Proof prove_perpendicular(Pid a,Pid b,Pid c,Pid d)const{return prove_equal(dot_expr(a,b,c,d),0);}
@@ -1218,8 +1219,8 @@ if(!parallel_result.value||!parallel_result.feasibility_certified)return paralle
 res.feasibility_certified=parallel_result.feasibility_certified&&dot_result.feasibility_certified;return res;}Proof prove_opposite_direction(Pid a,Pid b,Pid c,Pid d)const{auto parallel_result=prove_parallel(a,b,c,d);
 if(!parallel_result.value||!parallel_result.feasibility_certified)return parallel_result;auto dot_result=f43(raw_dot(a,b,c,d)*Rat(-1),2);if(!dot_result.value)return dot_result;Proof res;res.status=exactQ;res.value=true;
 res.feasibility_certified=parallel_result.feasibility_certified&&dot_result.feasibility_certified;return res;}
-Proof prove_inside_circle(Pid p,Pid center,const Rat&rad2)const{return f43(RawPolynomial::constant_poly(rad2)-raw_dist2(p,center),1);}
-Proof prove_outside_circle(Pid p,Pid center,const Rat&rad2)const{return f43(raw_dist2(p,center)-RawPolynomial::constant_poly(rad2),1);}
+Proof prove_inside_circle(Pid p,Pid center,const Rat&rad2)const{return f43(Raw::constant_poly(rad2)-raw_dist2(p,center),1);}
+Proof prove_outside_circle(Pid p,Pid center,const Rat&rad2)const{return f43(raw_dist2(p,center)-Raw::constant_poly(rad2),1);}
 int point_count()const noexcept{return ap;}
 int constraint_count()const noexcept{return af;}
 int construction_count()const noexcept{return bo;}
@@ -1230,16 +1231,16 @@ static constexpr int constraint_capacity()noexcept{return MAX_C;}
 static constexpr int variable_capacity()noexcept{return MAX_V;}
 static constexpr int construction_capacity()noexcept{return MAX_K;}
 void clear(){*this=GeoSolver{};}
-RawPolynomial raw_circle_power(Pid p,Pid center,const Rat&rad2)const{return raw_dist2(p,center)-RawPolynomial::constant_poly(rad2);}
+Raw raw_circle_power(Pid p,Pid center,const Rat&rad2)const{return raw_dist2(p,center)-Raw::constant_poly(rad2);}
 ValExpr circle_power_expr(Pid p,Pid center,const Rat&rad2){return raw_value_expr(raw_circle_power(p,center,rad2),QueryTrait{true,true,true,2,false});}
 ValExpr circle_power_expr(Pid p,Pid center,I64 rad2){return circle_power_expr(p,center,Rat(rad2));}
-Cid add_power_equal(Pid p,Pid center,const Rat&rad2,const Rat&power){return add_polynomial_equal_zero(raw_circle_power(p,center,rad2)-RawPolynomial::constant_poly(power));}
+Cid add_power_equal(Pid p,Pid center,const Rat&rad2,const Rat&power){return add_polynomial_equal_zero(raw_circle_power(p,center,rad2)-Raw::constant_poly(power));}
 Cid add_power_equal(Pid p,Pid center,I64 rad2,I64 power){return add_power_equal(p,center,Rat(rad2),Rat(power));}
 Cid add_equal_power(Pid p,Pid center_a,const Rat&radius_squared_a,Pid center_b,const Rat&radius_squared_b){return add_polynomial_equal_zero(raw_circle_power(p,center_a,radius_squared_a)-raw_circle_power(p,center_b,radius_squared_b));}
 Cid add_equal_power(Pid p,Pid center_a,I64 radius_squared_a,Pid center_b,I64 radius_squared_b){return add_equal_power(p,center_a,Rat(radius_squared_a),center_b,Rat(radius_squared_b));}
 Cid add_on_radical_axis(Pid p,Pid center_a,const Rat&radius_squared_a,Pid center_b,const Rat&radius_squared_b){return add_equal_power(p,center_a,radius_squared_a,center_b,radius_squared_b);}
 Cid add_on_perpendicular_bisector(Pid p,Pid a,Pid b){return add_same_distance(p,a,p,b);}Arr<Cid,2>add_on_diameter_circle(Pid p,Pid a,Pid b){return{add_perpendicular(p,a,p,b),add_not_equal_point(a,b)};}
-Proof prove_power_equal(Pid p,Pid center,const Rat&rad2,const Rat&power)const{return f43(raw_circle_power(p,center,rad2)-RawPolynomial::constant_poly(power),0);}
+Proof prove_power_equal(Pid p,Pid center,const Rat&rad2,const Rat&power)const{return f43(raw_circle_power(p,center,rad2)-Raw::constant_poly(power),0);}
 Proof prove_equal_power(Pid p,Pid center_a,const Rat&radius_squared_a,Pid center_b,const Rat&radius_squared_b)const{return f43(raw_circle_power(p,center_a,radius_squared_a)-raw_circle_power(p,center_b,radius_squared_b),0);}
 Proof prove_on_radical_axis(Pid p,Pid center_a,const Rat&radius_squared_a,Pid center_b,const Rat&radius_squared_b)const{return prove_equal_power(p,center_a,radius_squared_a,center_b,radius_squared_b);}
 Proof prove_on_perpendicular_bisector(Pid p,Pid a,Pid b)const{return prove_same_distance(p,a,p,b);}Proof prove_on_diameter_circle(Pid p,Pid a,Pid b)const{return prove_perpendicular(p,a,p,b);}
@@ -1249,9 +1250,9 @@ return f42({{px,true},{px*Rat(-1),true},{py,true},{py*Rat(-1),true}});}Proof pro
 auto y=prove_left_of(p,b,c);if(!y.value||!y.feasibility_certified)return y;auto z=prove_left_of(p,c,a);if(!z.value)return z;z.feasibility_certified=x.feasibility_certified&&y.feasibility_certified&&z.feasibility_certified;return z;}
 Proof prove_inside_or_boundary_ccw_triangle(Pid p,Pid a,Pid b,Pid c)const{auto x=prove_left_or_on(p,a,b);if(!x.value||!x.feasibility_certified)return x;auto y=prove_left_or_on(p,b,c);if(!y.value||!y.feasibility_certified)return y;
 auto z=prove_left_or_on(p,c,a);if(!z.value)return z;z.feasibility_certified=x.feasibility_certified&&y.feasibility_certified&&z.feasibility_certified;return z;}
-Proof prove_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon)const{if(polygon.size()<3)throw std::invalid_argument("polygon");Proof out;out.status=exactQ;out.value=true;out.feasibility_certified=true;
+Proof prove_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon)const{if(polygon.size()<3)throw BadArg("polygon");Proof out;out.status=exactQ;out.value=true;out.feasibility_certified=true;
 for(size_t i=0;i<polygon.size();++i){auto r=prove_left_of(p,polygon[i],polygon[(i+1)%polygon.size()]);if(!r.value||!r.feasibility_certified)return r;if(r.status!=exactQ)out.status=deduced;}return out;}
-Proof prove_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon)const{if(polygon.size()<3)throw std::invalid_argument("polygon");Proof out;out.status=exactQ;out.value=true;
+Proof prove_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon)const{if(polygon.size()<3)throw BadArg("polygon");Proof out;out.status=exactQ;out.value=true;
 out.feasibility_certified=true;for(size_t i=0;i<polygon.size();++i){auto r=prove_left_or_on(p,polygon[i],polygon[(i+1)%polygon.size()]);if(!r.value||!r.feasibility_certified)return r;if(r.status!=exactQ)out.status=deduced;}
 return out;}
 private:Opt<Proof>f5c()const{
@@ -1275,7 +1276,7 @@ else if(b==cc){t=b;u=a;v=d;}
 else if(b==d){t=b;u=a;v=cc;}else return nullopt;if(u==v)continue;if(t==u||t==v||!xk[u]||!yk[u]||!xk[v]||!yk[v])return nullopt;Integer A=Integer(2)*(xv[v]-xv[u]),B=Integer(2)*(yv[v]-yv[u]);
 Integer C=xv[v]*xv[v]+yv[v]*yv[v]-xv[u]*xv[u]-yv[u]*yv[u];add_line(t,A,B,C);}int dim=0;for(int i=0;i<ap;++i)if(parent[i]==i){if(ls[i].bad)return impossible();dim+=2-ls[i].rank;}out.status=dim?freeVal:exactQ;out.value=true;out.feasibility_certified=true;out.solution_set_complete=true;out.local_dimension=int16_t(dim);out.solution_count=dim?0:1;return out;
 #endif
-}int ap{0};int af{0};int bo{0};bool c9{false};Arr<PointState,MAX_P>hb{};Arr<Constraint,MAX_C>bq{};Arr<ConstructionNode,MAX_K>g6{};Vec<RawPolynomial>bf{};
+}int ap{0};int af{0};int bo{0};bool c9{false};Arr<PointState,MAX_P>hb{};Arr<Constraint,MAX_C>bq{};Arr<ConstructionNode,MAX_K>g6{};Vec<Raw>bf{};
 static bool is_value_status(St s){return s==exactQ||s==deduced||s==verified||s==St::CertifiedAlgebraic||s==sameVal;}
 static Answer no_solution(){auto r=reply(noSol);r.feasibility_certified=r.solution_set_complete=true;return r;}
 static Answer reply(St status,Real value=0){Answer r;r.status=status;r.value=value;return r;}
@@ -1287,22 +1288,22 @@ if(iz&&(c.kind==Ck::Distance2Equal||c.kind==Ck::OnCircle))return c.parameter[0];
 void set_x_exact(Context&ctx,Pid p,const Rat&x)const{int representative=ctx.representative[p.value];for(int i=0;i<ap;++i)if(ctx.representative[i]==representative){if(ctx.point[i].x_known&&ctx.point[i].x!=x)ctx.inconsistent=true;
 ctx.point[i].x_known=true;ctx.point[i].x=x;}}
 void set_y_exact(Context&ctx,Pid p,const Rat&y)const{int representative=ctx.representative[p.value];for(int i=0;i<ap;++i)if(ctx.representative[i]==representative){if(ctx.point[i].y_known&&ctx.point[i].y!=y)ctx.inconsistent=true;
-ctx.point[i].y_known=true;ctx.point[i].y=y;}}Opt<std::pair<Pid,Pid>>choose_frame_pair(const Context&ctx)const{auto usable=[&](Pid a,Pid b){return valid(a)&&valid(b)&&ctx.representative[a.value]!=ctx.representative[b.value];};for(int i=0;i<af;
-++i){const auto&c=bq[i];if(!c.active)continue;if((c.kind==Ck::Distance2Equal||c.kind==Ck::OnCircle)&&c.parameter[0].sign()>0&&usable(c.p[0],c.p[1]))return std::pair{c.p[0],c.p[1]};}for(int i=0;i<af;++i){const auto&c=bq[i];if(!c.active)continue;
-if(c.kind==Ck::NotEqualPoint&&usable(c.p[0],c.p[1]))return std::pair{c.p[0],c.p[1]};if((c.kind==Ck::Parallel||c.kind==Ck::Perpendicular)&&usable(c.p[0],c.p[1]))return std::pair{c.p[0],c.p[1]};}return nullopt;}
+ctx.point[i].y_known=true;ctx.point[i].y=y;}}Opt<pair<Pid,Pid>>choose_frame_pair(const Context&ctx)const{auto usable=[&](Pid a,Pid b){return valid(a)&&valid(b)&&ctx.representative[a.value]!=ctx.representative[b.value];};for(int i=0;i<af;
+++i){const auto&c=bq[i];if(!c.active)continue;if((c.kind==Ck::Distance2Equal||c.kind==Ck::OnCircle)&&c.parameter[0].sign()>0&&usable(c.p[0],c.p[1]))return pair{c.p[0],c.p[1]};}for(int i=0;i<af;++i){const auto&c=bq[i];if(!c.active)continue;
+if(c.kind==Ck::NotEqualPoint&&usable(c.p[0],c.p[1]))return pair{c.p[0],c.p[1]};if((c.kind==Ck::Parallel||c.kind==Ck::Perpendicular)&&usable(c.p[0],c.p[1]))return pair{c.p[0],c.p[1]};}return nullopt;}
 void normalize_frame(Context&ctx,const QueryTrait*trait)const{if(!coordinate_free(ctx))return;auto pair=choose_frame_pair(ctx);if(!pair)return;Pid a=pair->first,b=pair->second;set_x_exact(ctx,a,Rat(0));set_y_exact(ctx,a,Rat(0));
 set_y_exact(ctx,b,Rat(0));ctx.frame_normalized=true;ctx.frame_origin=a;ctx.frame_axis=b;if(auto d2=f40(a,b)){if(auto j6=rational_sqrt_exact(*d2)){if(j6->sign()>0)set_x_exact(ctx,b,*j6);else ctx.inconsistent=true;}else{ctx.frame_positive_x=true;
 }}
 else if(!has_metric_scale()&&(!trait||trait->scale_degree==0)){set_x_exact(ctx,b,Rat(1));}else{ctx.frame_positive_x=true;}}
-RawPolynomial f41(const ValExpr&expr)const{switch(expr.kind){case Vk::CoordinateX:return raw_linear(raw_x(expr.p[0]));case Vk::CoordinateY:return raw_linear(raw_y(expr.p[0]));case Vk::Distance2:return raw_dist2(expr.p[0],expr.p[1]);
+Raw f41(const ValExpr&expr)const{switch(expr.kind){case Vk::CoordinateX:return raw_linear(raw_x(expr.p[0]));case Vk::CoordinateY:return raw_linear(raw_y(expr.p[0]));case Vk::Distance2:return raw_dist2(expr.p[0],expr.p[1]);
 case Vk::Dot:return raw_dot(expr.p[0],expr.p[1],expr.p[2],expr.p[3]);case Vk::Cross:return raw_cross(expr.p[0],expr.p[1],expr.p[2],expr.p[3]);case Vk::Area2:return raw_cross(expr.p[0],expr.p[1],expr.p[0],expr.p[2]);
 case Vk::RawPolynomial:if(expr.polynomial_index>=bf.size())throw std::out_of_range("raw polynomial id");return bf[expr.polynomial_index];}return{};}
-Proof f42(std::initializer_list<std::pair<RawPolynomial,bool>>negations)const{auto base=satisfiable();if(base.status==noSol){Proof res;res.status=noSol;res.value=false;res.feasibility_certified=true;
+Proof f42(std::initializer_list<pair<Raw,bool>>negations)const{auto base=satisfiable();if(base.status==noSol){Proof res;res.status=noSol;res.value=false;res.feasibility_certified=true;
 return res;}bool uncertain=false;for(const auto&item:negations){GeoSolver trial=*this;if(item.second)trial.add_polynomial_greater_zero(item.first);else trial.add_polynomial_greater_equal_zero(item.first);auto counterexample=trial.satisfiable();
 if(counterexample.value){Proof res;res.status=counterexample.feasibility_certified?deduced:verified;res.value=false;res.feasibility_certified=counterexample.feasibility_certified;
 res.solution_count=counterexample.solution_count;res.local_dimension=counterexample.local_dimension;return res;}if(counterexample.status!=noSol||!counterexample.feasibility_certified)uncertain=true;}Proof res;
 if(uncertain){res.status=unsure;res.value=false;res.feasibility_certified=false;}else{res.status=exactQ;res.value=true;res.feasibility_certified=true;}return res;}
-Proof f43(const RawPolynomial&poly,int relation)const{try{if(relation==0)return f42({{poly,true},{poly*Rat(-1),true}});if(relation==1)return f42({{poly*Rat(-1),true}});return f42({{poly*Rat(-1),false}});}
+Proof f43(const Raw&poly,int relation)const{try{if(relation==0)return f42({{poly,true},{poly*Rat(-1),true}});if(relation==1)return f42({{poly*Rat(-1),true}});return f42({{poly*Rat(-1),false}});}
 catch(const IntegerOverflow&){Proof res;res.status=risk;return res;}catch(const std::length_error&){Proof res;res.status=St::Unsupported;return res;}}
 Arr<Cid,2>linear_pair(const RawAffine&x,const RawAffine&y){
 	return{add_polynomial_equal_zero(raw_linear(x)),add_polynomial_equal_zero(raw_linear(y))};
@@ -1317,7 +1318,7 @@ void bound_pair(const RawAffine&x,const RawAffine&y,const Rat&r){
 void chkPt(Pid p)const{if(!valid(p)||p.value>=ap)throw std::out_of_range("Invalid PointId");}
 Cid addC(const Constraint&c){for(Pid p:c.p)if(valid(p))chkPt(p);if(af>=MAX_C)throw std::length_error("GS_MAX_CONSTRAINTS exceeded");bq[af]=c;return Cid{uint16_t(af++)};}
 Kid add_construction(const ConstructionNode&n){if(bo>=MAX_K)throw std::length_error("GS_MAX_CONSTRUCTIONS exceeded");g6[bo]=n;return Kid{uint16_t(bo++)};}
-uint16_t store_raw_polynomial(const RawPolynomial&poly){if(bf.size()>=GS_MAX_RAW_POLYNOMIALS)throw std::length_error("GS_MAX_RAW_POLYNOMIALS exceeded");bf.push_back(poly);return uint16_t(bf.size()-1);}
+uint16_t store_raw_polynomial(const Raw&poly){if(bf.size()>=GS_MAX_RAW_POLYNOMIALS)throw std::length_error("GS_MAX_RAW_POLYNOMIALS exceeded");bf.push_back(poly);return uint16_t(bf.size()-1);}
 static ValExpr make_value_expr(Vk kind,Arr<Pid,4>p,QueryTrait trait){return{kind,p,INVALID_ID,trait};}
 Arr<int,MAX_P>representatives()const{
 	PointSets<MAX_P>uf;
@@ -1373,7 +1374,7 @@ if(ctx.nv>MAX_V)throw std::length_error("GS_MAX_VARIABLES exceeded");}Aff<MAX_V>
 if(x)return s.x_known?Aff<MAX_V>::constant_expr(s.x):Aff<MAX_V>::variable_expr(ctx.x_var[p.value]);return s.y_known?Aff<MAX_V>::constant_expr(s.y):Aff<MAX_V>::variable_expr(ctx.y_var[p.value]);}
 Poly coordQ(const Context&ctx,Pid p,bool x)const{auto a=coord(ctx,p,x);Poly q;q.constant=a.constant;q.linear=a.coefficient;return q;}
 // Substitute fixed coordinates and fold shared variables directly into each monomial.
-Poly lower_raw(const Context&ctx,const RawPolynomial&raw)const{
+Poly lower_raw(const Context&ctx,const Raw&raw)const{
 	Poly r;
 	r.constant=raw.constant;
 	auto id=[&](int i){return i%2?ctx.y_var[i/2]:ctx.x_var[i/2];};
@@ -1913,12 +1914,12 @@ template<class P,class F>auto diameter2(const Vec<P>&p,F dist){
 }
 }
 inline Real convex_diameter(const Vec<PtR>&p){return std::sqrt(detail::diameter2(p,[](PtR a,PtR b){return norm2(a-b);}));}
-inline std::pair<bool,U128> diameter2_exact(Vec<PtI>p){
+inline pair<bool,U128> diameter2_exact(Vec<PtI>p){
   return detail::diameter2(convex_hull(std::move(p),false),[](PtI a,PtI b){
 	auto sq=[](I128 x){U128 y=x<0?-x:x;return y*y;};
 	U128 z;
 	bool carry=__builtin_add_overflow(sq(I128(a.x)-b.x),sq(I128(a.y)-b.y),&z);
-	return std::pair{carry,z};
+	return pair{carry,z};
   });
 }
 inline Vec<PtR> convex_cut(const Vec<PtR>&p,const PtR&a,const PtR&b,Real eps=1e-12L){Vec<PtR>r;for(size_t i=0;i<p.size();++i){PtR x=p[i],y=p[(i+1)%p.size()];Real c1=cross(b-a,x-a),c2=cross(b-a,y-a);bool i1=c1>=-eps,i2=c2>=-eps;
@@ -1945,7 +1946,7 @@ template<class T>ClosestPairResultR nearest(Vec<T>&p){
 		if constexpr(ids){
 			if(d>best.distance)return;
 			int i=std::min(a.id,b.id),j=std::max(a.id,b.id);
-			if(d<best.distance||std::pair{i,j}<std::pair{best.first,best.second})best={i,j,d};
+			if(d<best.distance||pair{i,j}<pair{best.first,best.second})best={i,j,d};
 		}else best.distance=std::min(best.distance,d);
 	};
 	// Equal coordinates are ordered by id. Check all groups for the smallest pair.
@@ -1989,7 +1990,7 @@ return{o,distance(o,a)};}
 inline CircleR minimum_enclosing_circle(Vec<PtR>p,Real eps=1e-12L){if(p.empty())return{{0,0},0};uint64_t s=88172645463325252ull;for(size_t i=p.size();i>1;--i){s^=s<<7;s^=s>>9;std::swap(p[i-1],p[s%i]);}CircleR c{p[0],0};
 auto in=[&](const PtR&q){return distance(q,c.center)<=c.radius+eps*(1+c.radius);};for(size_t i=0;i<p.size();++i)if(!in(p[i])){c={p[i],0};for(size_t j=0;j<i;++j)if(!in(p[j])){c=circle_from_two_points(p[i],p[j]);
 for(size_t k=0;k<j;++k)if(!in(p[k])){auto d=circle_from_three_points(p[i],p[j],p[k]);if(d.radius>=0)c=d;}}}return c;}
-class KdTree2D{using D=std::pair<bool,U128>;
+class KdTree2D{using D=pair<bool,U128>;
 struct N{
   PtI p;int id,l,r;I64 x,X,y,Y;
   U64 span()const{return std::max(U64(X)-x,U64(Y)-y);}
@@ -2051,7 +2052,7 @@ inline CircleR incircle(const PtR&a,const PtR&b,const PtR&c){Real x=distance(b,c
 inline CircleR circumcircle(const PtR&a,const PtR&b,const PtR&c){return circle_from_three_points(a,b,c);}
 inline Vec<PtR> tangent_points_from_point(const CircleR&c,const PtR&p,Real eps=1e-12L){PtR v=p-c.center;Real d2=norm2(v),r2=c.radius*c.radius;if(d2<r2-eps)return{};if(fabs(d2-r2)<=eps*(1+d2+r2))return{p};
 Real l=r2/d2,h=c.radius*std::sqrt(std::max<Real>(0,d2-r2))/d2;PtR q=c.center+v*l,w{-v.y*h,v.x*h};return{q+w,q-w};}
-inline Vec<std::pair<PtR,PtR>> common_tangents(const CircleR&a,const CircleR&b,Real eps=1e-12L){Vec<std::pair<PtR,PtR>>r;PtR d=b.center-a.center;Real z=norm2(d);if(z<=eps)return r;for(int s:{-1,1}){Real q=a.radius-s*b.radius,h2=z-q*q;
+inline Vec<pair<PtR,PtR>> common_tangents(const CircleR&a,const CircleR&b,Real eps=1e-12L){Vec<pair<PtR,PtR>>r;PtR d=b.center-a.center;Real z=norm2(d);if(z<=eps)return r;for(int s:{-1,1}){Real q=a.radius-s*b.radius,h2=z-q*q;
 if(h2<-eps)continue;h2=std::max<Real>(0,h2);for(int t:{-1,1}){if(h2==0&&t<0)continue;PtR v=(d*q+PtR{-d.y,d.x}*(std::sqrt(h2)*t))/z;PtR p1=a.center+v*a.radius,p2=b.center+v*(b.radius*s);r.push_back({p1,p2});}}return r;}
 inline Real circle_circle_intersection_area(const CircleR&a,const CircleR&b){Real d=distance(a.center,b.center),r=a.radius,R=b.radius;if(d>=r+R)return 0;if(d<=fabs(r-R)){Real q=std::min(r,R);return std::acos(Real(-1))*q*q;}
 Real x=(d*d+r*r-R*R)/(2*d*r),y=(d*d+R*R-r*r)/(2*d*R);x=std::max<Real>(-1,std::min<Real>(1,x));y=std::max<Real>(-1,std::min<Real>(1,y));Real A=2*std::acos(x),B=2*std::acos(y);return(r*r*(A-std::sin(A))+R*R*(B-std::sin(B)))/2;}
@@ -2080,7 +2081,7 @@ inline I64 lattice_polygon_boundary_points(const Vec<PtI>&p){
   return detail::checked_count(detail::boundary(p));
 }
 namespace detail{
-inline std::pair<I64,I128> shoelace(const Vec<PtI>&p){
+inline pair<I64,I128> shoelace(const Vec<PtI>&p){
   if(p.empty())return{};
   PtI a=p.back();
   I128 s=0;
@@ -2352,7 +2353,7 @@ return half_plane_intersection(std::move(h),eps);}
 inline Real similarity_scale_from_point_sets(const Vec<PtR>&a,const Vec<PtR>&b){if(a.size()!=b.size()||a.empty())return Lim<Real>::quiet_NaN();PtR ca{},cb{};for(auto p:a)ca=ca+p;for(auto p:b)cb=cb+p;ca=ca/Real(a.size());cb=cb/Real(b.size());
 Real ra=0,rb=0;for(auto p:a)ra=std::max(ra,distance(p,ca));for(auto p:b)rb=std::max(rb,distance(p,cb));return ra==0?Lim<Real>::quiet_NaN():rb/ra;}
 inline I64 parse_fixed_decimal(const std::string&s,int digits=4){
-  auto bad=[](){throw std::invalid_argument("decimal");};
+  auto bad=[](){throw BadArg("decimal");};
   if(s.empty()||digits<0)bad();
   bool neg=s[0]=='-',dot=false,any=false;
   size_t i=neg||s[0]=='+';
@@ -2376,7 +2377,7 @@ namespace detail{
 // Distances on either side of a grid line form two arithmetic progressions.
 // For rectangles, add the half-extents to reach the farthest corner.
 inline U128 disk(I64 cx,I64 cy,I64 r,I64 s,I64 w=0,I64 h=0,bool open=false){
-	if(s<=0||w<0||h<0)throw std::invalid_argument("grid");
+	if(s<=0||w<0||h<0)throw BadArg("grid");
 	if(r<0||(open&&!r))return 0;
 	if(w>r||h>r)return 0;
 	U64 a=std::llabs(cx%s),b=std::llabs(cy%s),step=s,R=r;
@@ -2551,15 +2552,15 @@ template<class P>Vec<P>minkowski(Vec<P>a,Vec<P>b,Real eps){
 inline Vec<PtI>minkowski_sum_convex(Vec<PtI>a,Vec<PtI>b){return detail::minkowski(std::move(a),std::move(b),0);}
 inline Vec<PtR>minkowski_sum_convex(Vec<PtR>a,Vec<PtR>b,Real eps=1e-12L){return detail::minkowski(std::move(a),std::move(b),eps);}
 inline Real circle_union_area(Vec<CircleR>c,Real eps=1e-12L){const Real pi=std::acos(Real(-1));Real ans=0;for(size_t i=0;i<c.size();++i){if(c[i].radius<=0)continue;bool hidden=false;for(size_t j=0;
-j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center);if(d+c[i].radius<=c[j].radius+eps*(1+d+c[i].radius+c[j].radius)&&(c[j].radius>c[i].radius+eps||j<i)){hidden=true;break;}}if(hidden)continue;Vec<std::pair<Real,Real>>seg;
+j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center);if(d+c[i].radius<=c[j].radius+eps*(1+d+c[i].radius+c[j].radius)&&(c[j].radius>c[i].radius+eps||j<i)){hidden=true;break;}}if(hidden)continue;Vec<pair<Real,Real>>seg;
 for(size_t j=0;j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center),r=c[i].radius,R=c[j].radius;if(d>=r+R-eps||d+R<=r+eps||d<=eps)continue;Real x=(d*d+r*r-R*R)/(2*d*r);x=std::max<Real>(-1,std::min<Real>(1,x));
 Real da=std::acos(x),m=std::atan2(c[j].center.y-c[i].center.y,c[j].center.x-c[i].center.x);Real l=m-da,h=m+da;while(l<0){l+=2*pi;h+=2*pi;}while(l>=2*pi){l-=2*pi;h-=2*pi;}if(h<=2*pi)seg.push_back({l,h});else{seg.push_back({l,2*pi});
-seg.push_back({0,h-2*pi});}}std::sort(seg.begin(),seg.end());Vec<std::pair<Real,Real>>u;for(auto z:seg){if(u.empty()||z.first>u.back().second+eps)u.push_back(z);else u.back().second=std::max(u.back().second,z.second);}Real at=0;
+seg.push_back({0,h-2*pi});}}std::sort(seg.begin(),seg.end());Vec<pair<Real,Real>>u;for(auto z:seg){if(u.empty()||z.first>u.back().second+eps)u.push_back(z);else u.back().second=std::max(u.back().second,z.second);}Real at=0;
 auto add_arc=[&](Real l,Real h){if(h<=l)return;PtR p1=c[i].center+PtR{std::cos(l),std::sin(l)}*c[i].radius,p2=c[i].center+PtR{std::cos(h),std::sin(h)}*c[i].radius;ans+=(cross(c[i].center,p2-p1)+c[i].radius*c[i].radius*(h-l))/2;};
 for(auto z:u){add_arc(at,z.first);at=std::max(at,z.second);}add_arc(at,2*pi);}
 return fabs(ans);}
 
-inline int convex_layers_count(Vec<PtI>p){int layers=0;while(p.size()>=3){auto h=convex_hull(p,true);if(h.size()<3)break;++layers;std::set<std::pair<I64,I64>>rm;for(auto q:h)rm.insert({q.x,q.y});Vec<PtI>n;n.reserve(p.size()-h.size());
+inline int convex_layers_count(Vec<PtI>p){int layers=0;while(p.size()>=3){auto h=convex_hull(p,true);if(h.size()<3)break;++layers;std::set<pair<I64,I64>>rm;for(auto q:h)rm.insert({q.x,q.y});Vec<PtI>n;n.reserve(p.size()-h.size());
 for(auto q:p)if(!rm.count({q.x,q.y}))n.push_back(q);p.swap(n);}return layers;}
 
 namespace detail{
@@ -2653,12 +2654,12 @@ inline Dir slope(I128 x,I128 y){
 }
 }
 inline I64 maximum_weight_on_line(const Vec<PtI>&p,const Vec<I64>&w){
-  if(p.size()!=w.size())throw std::invalid_argument("point/weight size mismatch");
+  if(p.size()!=w.size())throw BadArg("point/weight size mismatch");
   std::map<Arr<I64,2>,I128>m;
   for(size_t i=0;i<p.size();++i)m[{p[i].x,p[i].y}]+=w[i];
   I128 best=0,left=0;
   for(auto&[a,t]:m)if(t>0){left+=t;best=std::max(best,t);}
-  Vec<std::pair<detail::Dir,I128>>v;
+  Vec<pair<detail::Dir,I128>>v;
   for(auto&[a,t]:m)if(t>0){
 	if(left<=best)break;
 	// Each line is complete at its first positive pivot. Keep all penalties.
@@ -2679,7 +2680,7 @@ inline I64 maximum_weight_on_line(const Vec<PtI>&p,const Vec<I64>&w){
   if(best>Lim<I64>::max())throw IntegerOverflow();
   return best;
 }
-inline I64 minimum_collinear_segment_cover(const Vec<std::pair<PtI,PtI>>&segments){
+inline I64 minimum_collinear_segment_cover(const Vec<pair<PtI,PtI>>&segments){
   Vec<std::tuple<I128,I128,I128,I64,I64>>v;
   v.reserve(segments.size());
   for(auto [a,b]:segments){
@@ -2764,7 +2765,7 @@ Real t=(l+r)/2,w=inner_width*cosl(t)+inner_height*sinl(t),h=inner_width*sinl(t)+
 inline I64 farthest_manhattan_distance(const Vec<Vec<I64>>&p){
   if(p.empty())return 0;
   size_t n=p.size(),d=p[0].size();
-  for(auto&v:p)if(v.size()!=d)throw std::invalid_argument("dimension");
+  for(auto&v:p)if(v.size()!=d)throw BadArg("dimension");
   if(!d||n==1)return 0;
   I128 ans=0;
   if(d>=63||(1ULL<<d)/d>=n){
@@ -2835,7 +2836,7 @@ inline TriangleTypeCounts count_triangle_types(const Vec<PtI>&input){
 	auto b=std::find_if(input.begin(),input.end(),[&](PtI a){return a.x!=input[0].x||a.y!=input[0].y;});
 	if(b==input.end()||std::all_of(b+1,input.end(),[&](PtI a){return !orient(input[0],*b,a);}))
 		return{0,0,0,detail::checked_count(total)};
-	std::map<std::pair<I64,I64>,I64>freq;
+	std::map<pair<I64,I64>,I64>freq;
 	// Differences up to 2^63-1 allow signed 128-bit dot and cross products.
 	constexpr I64 L=1LL<<62;
 	bool small=true;
@@ -2942,7 +2943,7 @@ inline MovingPointDistanceResult minimum_distance_between_moving_points(const Pt
 Real duration=end_time-start_time,u=0,z=norm2(rv);if(z>0)u=std::clamp(-dot(r0,rv)/z,Real(0),Real(1));PtR a=a0+(a1-a0)*u,b=b0+(b1-b0)*u;return{start_time+duration*u,distance(a,b),a,b};}
 inline bool is_triangle_sides(Real a,Real b,Real c,Real eps=1e-12L){if(a<=0||b<=0||c<=0)return false;Real s=std::max({a,b,c});return a+b>c-eps*s&&b+c>a-eps*s&&c+a>b-eps*s;}
 inline bool is_right_triangle_sides(I64 a,I64 b,I64 c){if(a<=0||b<=0||c<=0)return false;Arr<I128,3>x{a,b,c};std::sort(x.begin(),x.end());return x[0]*x[0]+x[1]*x[1]==x[2]*x[2];}
-inline Arr<Integer,3> pythagorean_triple_with_leg(I64 leg){if(leg<3)throw std::invalid_argument("leg");Integer x=leg,y,z;if(leg&1){y=(x*x-1)/2;z=(x*x+1)/2;}else{y=x*x/4-1;z=x*x/4+1;}return{x,y,z};}
+inline Arr<Integer,3> pythagorean_triple_with_leg(I64 leg){if(leg<3)throw BadArg("leg");Integer x=leg,y,z;if(leg&1){y=(x*x-1)/2;z=(x*x+1)/2;}else{y=x*x/4-1;z=x*x/4+1;}return{x,y,z};}
 inline Arr<PtR,4> square_from_adjacent_vertices(const PtR&a,const PtR&b,bool counterclockwise=true){PtR d=b-a,r=counterclockwise?PtR{-d.y,d.x}:PtR{d.y,-d.x};return{a,b,b+r,a+r};}
 inline Arr<PtR,4> square_from_diagonal(const PtR&a,const PtR&c,bool counterclockwise=true){PtR m=(a+c)/2,d=(c-a)/2,r=counterclockwise?PtR{-d.y,d.x}:PtR{d.y,-d.x};return{a,m-r,c,m+r};}
 
@@ -2959,9 +2960,9 @@ inline bool polar_angle_less(PtI a,PtI b){int x=detail::f5a(a),y=detail::f5a(b);
 inline void sort_by_polar_angle(Vec<PtI>&v){std::sort(v.begin(),v.end(),polar_angle_less);}
 class PolarDirectionCounterI{Vec<PtI>d;Vec<I64>p;size_t f(PtI v)const{return std::lower_bound(d.begin(),d.end(),v,polar_angle_less)-d.begin();}
 size_t g(PtI v)const{return std::upper_bound(d.begin(),d.end(),v,polar_angle_less)-d.begin();}
-public:void reset(const Vec<PtI>&v){Vec<std::pair<PtI,I64>>a;a.reserve(v.size());for(auto q:v)a.push_back({q,1});reset(a);}
-void reset(const Vec<std::pair<PtI,I64>>&v){Vec<std::pair<PtI,I64>>a;I128 t=0;
-for(auto [x,w]:v){if(w<0)throw std::invalid_argument("negative weight");if((x.x||x.y)&&w){t+=w;a.emplace_back(x,w);}}
+public:void reset(const Vec<PtI>&v){Vec<pair<PtI,I64>>a;a.reserve(v.size());for(auto q:v)a.push_back({q,1});reset(a);}
+void reset(const Vec<pair<PtI,I64>>&v){Vec<pair<PtI,I64>>a;I128 t=0;
+for(auto [x,w]:v){if(w<0)throw BadArg("negative weight");if((x.x||x.y)&&w){t+=w;a.emplace_back(x,w);}}
 if(t>Lim<I64>::max())throw IntegerOverflow();
 std::sort(a.begin(),a.end(),[](auto&x,auto&y){return polar_angle_less(x.first,y.first);});d.clear();p.assign(1,0);for(auto [x,w]:a){
 if(d.empty()||polar_angle_less(d.back(),x)){d.push_back(x);p.push_back(p.back());}
@@ -2987,12 +2988,12 @@ if(point_in_convex_polygon(polygon,p,eps)!=Loc::Outside)return r;for(int i=0;i<n
 if(a<=sc||b<=sc)r.push_back(i);}return r;}
 struct ConvexObstaclePathResult{Real distance{Lim<Real>::quiet_NaN()};Vec<PtR>path;bool direct{false};};
 inline ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(const Vec<PtR>&polygon,const PtR&start,const PtR&target,Real eps=1e-12L){int n=(int)polygon.size();if(n<3)return{distance(start,target),{start,target},true};
-if(point_in_convex_polygon(polygon,start,eps)!=Loc::Outside||point_in_convex_polygon(polygon,target,eps)!=Loc::Outside)return{};int s=n,t=n+1,N=n+2;Vec<Vec<std::pair<int,Real>>>g(N);auto edge=[&](int a,int b,Real w){g[a].push_back({b,w});
+if(point_in_convex_polygon(polygon,start,eps)!=Loc::Outside||point_in_convex_polygon(polygon,target,eps)!=Loc::Outside)return{};int s=n,t=n+1,N=n+2;Vec<Vec<pair<int,Real>>>g(N);auto edge=[&](int a,int b,Real w){g[a].push_back({b,w});
 g[b].push_back({a,w});};for(int i=0;i<n;++i)edge(i,(i+1)%n,distance(polygon[i],polygon[(i+1)%n]));if(!segment_intersects_convex_polygon_interior(polygon,start,target,eps))edge(s,t,distance(start,target));
 for(int i:convex_polygon_visible_vertices_ccw(polygon,start,eps))edge(s,i,distance(start,polygon[i]));for(int i:convex_polygon_visible_vertices_ccw(polygon,target,eps))edge(t,i,distance(target,polygon[i]));Vec<Real>d(N,Lim<Real>::infinity());
-Vec<int>par(N,-1);using Q=std::pair<Real,int>;std::priority_queue<Q,Vec<Q>,std::greater<Q>>q;d[s]=0;q.push({0,s});while(!q.empty()){auto [du,u]=q.top();q.pop();if(du!=d[u])continue;for(auto [v,w]:g[u])if(d[v]>du+w){d[v]=du+w;par[v]=u;
+Vec<int>par(N,-1);using Q=pair<Real,int>;std::priority_queue<Q,Vec<Q>,std::greater<Q>>q;d[s]=0;q.push({0,s});while(!q.empty()){auto [du,u]=q.top();q.pop();if(du!=d[u])continue;for(auto [v,w]:g[u])if(d[v]>du+w){d[v]=du+w;par[v]=u;
 q.push({d[v],v});}}if(!std::isfinite(d[t]))return{};Vec<PtR>path;for(int u=t;u!=-1;u=par[u])path.push_back(u==s?start:u==t?target:polygon[u]);std::reverse(path.begin(),path.end());return{d[t],path,path.size()==2};}
-inline Real maximum_nonvisible_observer_height(const Vec<PtI>&buildings){if(buildings.size()<2)return-1;for(size_t i=1;i<buildings.size();++i)if(buildings[i-1].x>=buildings[i].x)throw std::invalid_argument("x order");
+inline Real maximum_nonvisible_observer_height(const Vec<PtI>&buildings){if(buildings.size()<2)return-1;for(size_t i=1;i<buildings.size();++i)if(buildings[i-1].x>=buildings[i].x)throw BadArg("x order");
 Real ans=-Lim<Real>::infinity();for(size_t i=1;i<buildings.size();++i){Real x0=buildings[i-1].x,y0=buildings[i-1].y,x1=buildings[i].x,y1=buildings[i].y;ans=std::max(ans,(y0*x1-y1*x0)/(x1-x0));}return ans<0?-1:ans;}
 inline Real maximum_equal_circle_radius_in_triangle(Real side_a,Real side_b,Real side_c){Real r=triangle_inradius_from_sides(side_a,side_b,side_c);if(std::isnan(r))return r;Real longest=std::max({side_a,side_b,side_c});
 return longest*r/(longest+2*r);}
