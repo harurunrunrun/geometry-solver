@@ -1915,14 +1915,37 @@ return{o,distance(o,a)};}
 inline CircleR minimum_enclosing_circle(Vec<PtR>p,Real eps=1e-12L){if(p.empty())return{{0,0},0};uint64_t s=88172645463325252ull;for(size_t i=p.size();i>1;--i){s^=s<<7;s^=s>>9;std::swap(p[i-1],p[s%i]);}CircleR c{p[0],0};
 auto in=[&](const PtR&q){return distance(q,c.center)<=c.radius+eps*(1+c.radius);};for(size_t i=0;i<p.size();++i)if(!in(p[i])){c={p[i],0};for(size_t j=0;j<i;++j)if(!in(p[j])){c=circle_from_two_points(p[i],p[j]);
 for(size_t k=0;k<j;++k)if(!in(p[k])){auto d=circle_from_three_points(p[i],p[j],p[k]);if(d.radius>=0)c=d;}}}return c;}
-class KdTree2D{struct N{PtI p;int id,l=-1,r=-1;I64 mnx,mxx,mny,mxy;};Vec<N>v;int root=-1;int build(int l,int r,int dep){if(l>=r)return-1;int m=(l+r)/2;
-std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[&](const N&a,const N&b){return dep%2?a.p.y<b.p.y:a.p.x<b.p.x;});int q=m;v[q].l=build(l,m,dep+1);v[q].r=build(m+1,r,dep+1);v[q].mnx=v[q].mxx=v[q].p.x;v[q].mny=v[q].mxy=v[q].p.y;
-for(int c:{v[q].l,v[q].r})if(c>=0){v[q].mnx=std::min(v[q].mnx,v[c].mnx);v[q].mxx=std::max(v[q].mxx,v[c].mxx);v[q].mny=std::min(v[q].mny,v[c].mny);v[q].mxy=std::max(v[q].mxy,v[c].mxy);}return q;}
-void query(int q,I64 sx,I64 tx,I64 sy,I64 ty,Vec<int>&out)const{if(q<0||v[q].mxx<sx||tx<v[q].mnx||v[q].mxy<sy||ty<v[q].mny)return;if(sx<=v[q].p.x&&v[q].p.x<=tx&&sy<=v[q].p.y&&v[q].p.y<=ty)out.push_back(v[q].id);query(v[q].l,sx,tx,sy,ty,out);
-query(v[q].r,sx,tx,sy,ty,out);}
+class KdTree2D{using D=std::pair<bool,U128>;
+struct N{PtI p;int id,l,r;I64 x,X,y,Y;U64 span()const{return std::max(U64(X)-x,U64(Y)-y);}};Vec<N>v;int root=-1;int build(int l,int r,int d){if(l>=r)return-1;int m=l+(r-l)/2;
+std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[&](auto&a,auto&b){return d%2?a.p.y<b.p.y:a.p.x<b.p.x;});auto&a=v[m];a.l=build(l,m,d+1);a.r=build(m+1,r,d+1);for(int c:{a.l,a.r})if(c>=0){a.x=std::min(a.x,v[c].x);a.X=std::max(a.X,v[c].X);a.y=std::min(a.y,v[c].y);a.Y=std::max(a.Y,v[c].Y);}
+return m;}
+void query(int m,I64 sx,I64 tx,I64 sy,I64 ty,Vec<int>&o)const{if(m<0)return;auto&a=v[m];if(a.X<sx||tx<a.x||a.Y<sy||ty<a.y)return;if(sx<=a.p.x&&a.p.x<=tx&&sy<=a.p.y&&a.p.y<=ty)o.push_back(a.id);query(a.l,sx,tx,sy,ty,o);
+query(a.r,sx,tx,sy,ty,o);}
 public:KdTree2D()=default;explicit KdTree2D(const Vec<PtI>&p){reset(p);}
-void reset(const Vec<PtI>&p){v.clear();v.reserve(p.size());for(int i=0;i<(int)p.size();++i)v.push_back({p[i],i,-1,-1,p[i].x,p[i].x,p[i].y,p[i].y});root=build(0,(int)v.size(),0);}
-Vec<int> range_search(I64 sx,I64 tx,I64 sy,I64 ty)const{Vec<int>r;query(root,sx,tx,sy,ty,r);std::sort(r.begin(),r.end());return r;}};
+void reset(const Vec<PtI>&p){if(p.size()>Lim<int>::max())throw IntegerOverflow();v.clear();v.reserve(p.size());for(auto q:p)v.push_back({q,int(v.size()),-1,-1,q.x,q.x,q.y,q.y});root=build(0,v.size(),0);}
+Vec<int> range_search(I64 sx,I64 tx,I64 sy,I64 ty)const{Vec<int>r;query(root,sx,tx,sy,ty,r);std::sort(r.begin(),r.end());return r;}
+D bottleneck_distance2()const{
+  auto ub=[](const N&a,const N&b){
+    U128 x=std::max(I128(a.X)-b.x,I128(b.X)-a.x);
+    U128 y=std::max(I128(a.Y)-b.y,I128(b.Y)-a.y);
+    U128 z=x*x+y*y;
+    return D{z<x*x,z};
+  };
+  D ans{};
+  auto go=[&](auto&f,N a,N b,N c)->void{
+    D d=std::min({ub(a,b),ub(a,c),ub(b,c)});
+    if(d<=ans)return;
+    if(a.span()<b.span())std::swap(a,b);
+    if(a.span()<c.span())std::swap(a,c);
+    if(!a.span()){ans=d;return;}
+    auto [x,y]=a.p;
+    f(f,N{a.p,0,-1,-1,x,x,y,y},b,c);
+    for(int i:{a.l,a.r})if(i>=0)f(f,v[i],b,c);
+  };
+  if(v.size()>=3)go(go,v[root],v[root],v[root]);
+  return ans;
+}
+};
 inline I64 count_manhattan_segment_intersections(const Vec<AxisAlignedSegmentI>&s){struct E{I64 x,y1,y2;int t;};Vec<E>e;Vec<I64>ys;for(auto z:s){I64 x1=z.a.x,x2=z.b.x,y1=z.a.y,y2=z.b.y;if(x1>x2)std::swap(x1,x2);if(y1>y2)std::swap(y1,y2);
 if(y1==y2){e.push_back({x1,y1,y1,0});e.push_back({x2,y1,y1,2});ys.push_back(y1);}else e.push_back({x1,y1,y2,1});}std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());
 std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.t<b.t);});Vec<int>bit(ys.size()+1);auto add=[&](int i,int z){for(++i;i<(int)bit.size();i+=i&-i)bit[i]+=z;};auto sum=[&](int i){int r=0;for(;i>0;i-=i&-i)r+=bit[i];
@@ -2241,11 +2264,15 @@ v.reserve(n-1);for(int i=0;i<n;++i)if(i!=q)v.push_back(p[i]-p[q]);auto half=[](c
 I128 z=(I128)a.x*b.y-(I128)a.y*b.x;if(z)return z>0;return (I128)a.x*a.x+(I128)a.y*a.y<(I128)b.x*b.x+(I128)b.y*b.y;});int m=v.size();v.insert(v.end(),v.begin(),v.end());I64 bad=0;int j=0;for(int i=0;i<m;++i){if(j<i+1)j=i+1;
 while(j<i+m&&(I128)v[i].x*v[j].y-(I128)v[i].y*v[j].x>0)++j;bad+=C3(j-i-1);}total+=C4(m)-bad;}return total;}
 
-inline U64 maximum_bottleneck_triangle_distance2(const Vec<PtI>&p){int n=(int)p.size();if(n<3)return 0;
-struct E{U64 d;uint32_t a,b;};Vec<E>e;e.reserve((size_t)n*(n-1)/2);for(int i=0;i<n;++i)for(int j=i+1;j<n;++j){I128 dx=(I128)p[i].x-p[j].x,dy=(I128)p[i].y-p[j].y;U128 z=(U128)(dx*dx+dy*dy);e.push_back({(U64)z,(uint32_t)i,(uint32_t)j});}
-std::sort(e.begin(),e.end(),[](const E&x,const E&y){return x.d>y.d;});int w=(n+63)/64;Vec<uint64_t>g((size_t)n*w);for(auto x:e){uint64_t*ga=&g[(size_t)x.a*w],*gb=&g[(size_t)x.b*w];for(int k=0;k<w;++k)if(ga[k]&gb[k])return x.d;
-ga[x.b>>6]|=1ull<<(x.b&63);gb[x.a>>6]|=1ull<<(x.a&63);}return 0;}
-inline Real maximum_equal_nonoverlapping_circle_radius(const Vec<PtI>&p){return std::sqrt((Real)maximum_bottleneck_triangle_distance2(p))/2;}
+inline U64 maximum_bottleneck_triangle_distance2(const Vec<PtI>&p){
+  auto [h,d]=KdTree2D(p).bottleneck_distance2();
+  if(h||d>Lim<U64>::max())throw IntegerOverflow();
+  return d;
+}
+inline Real maximum_equal_nonoverlapping_circle_radius(const Vec<PtI>&p){
+  auto [h,d]=KdTree2D(p).bottleneck_distance2();
+  return std::sqrt(d+(h?0x1p128L:0.L))/2;
+}
 
 namespace detail{
 using Dir=Arr<I128,2>;

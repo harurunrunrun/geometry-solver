@@ -39,6 +39,7 @@ int main() {
 - `python3 tests/compare.py 879032d --bounds` は、放物線上の1,000点・楕円上の1,600点・乱数2万点に対する最小幅と最小外接面積、軸平行長方形1万個の和集合を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
 - `python3 tests/compare.py 7f51345 --minkowski` は、各400点の放物線・各256点の楕円・正方形のミンコフスキー和、最短距離、分離判定を比較する。入力生成は計測に含めず、比較用の数値は有効数字12桁で出力する。
 - `python3 tests/compare.py e2f9c70 --lines` は、直線上の重みの最大化、線分の併合、偏角の集計を比較する。`--mode 0` で固定幅整数版に切り替えられる。
+- `python3 tests/compare.py 8a89fe8 --packing` は、各1,024点の乱数点、格子点、円周を整数に丸めた点、共線点、離れた二群、重複点で三中心の最小二乗距離の最大値を比較する。入力生成を除き、KD木の構築を含めて測定する。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -758,7 +759,8 @@ auto separate = gs::convex_polygons_disjoint(a, b, true);   // false
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
 | `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。同距離なら添字の組が辞書順最小のものを返す。同一座標の点が複数組ある場合も同様。 |
 | `count_castle_quadruples(points)` | 各点を内部に含む4点組の総数を数える。一般位置を想定する。 |
-| `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
+| `KdTree2D::bottleneck_distance2()` | 構築済みの木で三点間の最小二乗距離を最大化し、129ビットの厳密な値を上位1ビットと下位128ビットの組で返す。 |
+| `maximum_bottleneck_triangle_distance2(points)` | 三点間の最小二乗距離の最大値を返す。共線の三点も候補に含める。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
 | `maximum_weight_on_line(points, weights)` | 一直線上にある点の重み和の最大値を返す。空集合を許すため結果は0未満にならない。 |
 | `minimum_collinear_segment_cover(segments)` | 同一直線上で重なる線分を併合したときの最小線分数を返す。 |
@@ -773,6 +775,25 @@ auto separate = gs::convex_polygons_disjoint(a, b, true);   // false
 `count_triangle_types` は同一座標に複数の点がある場合も扱う。同一座標を二点以上含む組と、共線な三点組は `degenerate` に数える。全点が一直線上にある場合は `O(N)` で判定する。いずれかの分類の個数が `long long` の上限を超えると `std::overflow_error` を送出する。
 
 `minimum_kth_weighted_distance` とは異なり、この節の点集合アルゴリズムは、特記がない限り入力点そのものを対象とする。
+
+#### 三つの円を重ねずに配置する
+
+整数点集合から異なる三つの添字を選び、その位置を中心とする同半径の円を置く。円どうしの接触は許す。選んだ三点間の最短距離の半分が、その配置での最大半径になる。点数が3未満の場合や異なる座標が3個未満の場合は、最大半径と最小二乗距離の最大値をともに0とする。
+
+```cpp
+long long m = 1LL << 32;
+std::vector<gs::PointI> p{{0,0}, {m,0}, {m,3}};
+auto d = gs::maximum_bottleneck_triangle_distance2(p); // 9
+auto r = gs::maximum_equal_nonoverlapping_circle_radius(p); // 1.5
+p.back() = {0,m};
+gs::KdTree2D tree(p);
+auto [high, low] = tree.bottleneck_distance2(); // false, 2^64
+auto large = gs::maximum_equal_nonoverlapping_circle_radius(p); // 2^31
+```
+
+`maximum_bottleneck_triangle_distance2` は最終結果が `unsigned long long` を超えたときだけ距離のオーバーフローとして `IntegerOverflow` を送出する。上の後半の例では `bottleneck_distance2()` で正確な値を取得できる。戻り値の型は `std::pair<bool, gs::U128>` で、値は high × 2^128 + low。座標は `long long` 全域に対応する。半径は厳密な最大値を求めてから `long double` に変換して平方根を取る。KD木の添字は `int` で、点数が `INT_MAX` を超えると構築時に `IntegerOverflow` を送出する。
+
+KD木の三つの部分木について、それぞれの外接矩形間の最大二乗距離を求める。三つの上限の最小値が現在の最良値以下なら、その組の探索を打ち切る。それ以外では最も幅または高さの大きい矩形を、その節点の点と左右の部分木に分ける。全点対の表は不要で、点数 N に対する補助領域は木を含めて `O(N)`。探索時間は最悪 `O(N³)` で、離れた二群に点が集中すると候補を絞りにくい場合がある。
 
 #### 重複点と負の重みを含む直線の選択
 
