@@ -42,6 +42,7 @@ int main() {
 - `python3 tests/compare.py 8a89fe8 --packing` は、各1,024点の乱数点、格子点、円周を整数に丸めた点、共線点、離れた二群、重複点で三中心の最小二乗距離の最大値を比較する。入力生成を除き、KD木の構築を含めて測定する。
 - `python3 tests/compare.py 82771f1 --directions` は、KD木の構築・矩形検索、三点の向き、最近点の方向確率、最大角、二群に分かれた点の三中心探索を比較する。三中心探索は横に離れた65,536点と縦に離れた8,192点を使い、木の構築を含める。実数の比較には有効数字12桁の集計値を使う。
 - `python3 tests/compare.py 45143cf --pick` は、放物線、階段状の輪郭、不規則な折れ線を閉じた約10万頂点の格子多角形で符号付き面積の2倍、境界格子点数、内部格子点数を比較する。同じコミットと `--directions` で、全点が同じ位置にある場合のKD木構築と、整列済みの入力を含む方向確率の計算も比較できる。
+- `python3 tests/compare.py 528cbc8 --containment` は、円周上を整数に丸めた4,096頂点と8,192個の平行移動ベクトルを使い、共通部分の判定器の構築と照会を分けて測る。一般多角形・凸多角形の位置判定は同じ2,000点で比較する。小規模な入力の構築も測定する。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形内の点数と、マンハッタン距離・チェビシェフ距離が指定した半径以下の点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -627,7 +628,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `polygon_area(polygon)` | 実数多角形の面積。 |
 | `is_convex_polygon(polygon, eps)` | 多角形が凸か判定する。実数版と整数版がある。 |
 | `point_in_polygon(polygon, point, eps)` | 一般多角形に対する点の位置。実数版と整数版がある。 |
-| `point_in_convex_polygon(polygon, point, eps)` | 反時計回り凸多角形に対する点の位置。整数版は厳密、計算量は `O(log N)`。 |
+| `point_in_convex_polygon(polygon, point, eps)` | 反時計回り凸多角形に対する点の位置。整数版は厳密で、先頭の重複頂点を除いた後は `O(log N)`。 |
 | `point_polygon_distance(polygon, point)` | 点と多角形領域の距離。内部または境界なら0。 |
 | `point_polygon_boundary_distance(polygon, point)` | 点と多角形境界の最短距離。点が内部でも辺までの距離を返す。 |
 
@@ -636,7 +637,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | 型 | 内容 |
 |---|---|
 | `HalfPlaneR` | 有向直線 `a→b` の左側を含む半平面。 |
-| `TranslatedConvexIntersectionI` | 同一の整数凸多角形を複数平行移動した図形群の共通部分を、辺ごとの厳密不等式として保持する。 |
+| `TranslatedConvexIntersectionI` | 同一の整数凸多角形を複数平行移動した図形群の共通部分を、境界を含む辺ごとの半平面として保持する。 |
 
 | API | 内容 |
 |---|---|
@@ -649,7 +650,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `intersection_of_translated_convex_polygons(base, translations, eps)` | 同じ実数凸多角形を複数平行移動した図形の共通部分を返す。 |
 | `TranslatedConvexIntersectionI(base, translations)` | 整数凸多角形群の共通部分判定器を構築する。入力多角形は凸であること。 |
 | `TranslatedConvexIntersectionI::reset(base, translations)` | 判定器を再構築する。時計回り入力は内部で反転する。 |
-| `TranslatedConvexIntersectionI::contains(point)` | 点がすべての平行移動凸多角形に含まれるか `__int128` で厳密に判定する。境界を含む。 |
+| `TranslatedConvexIntersectionI::contains(point)` | 点がすべての平行移動凸多角形に含まれるか整数演算で厳密に判定する。境界を含む。 |
 | `TranslatedConvexIntersectionI::edge_count()` | 判定に使用する辺数を返す。 |
 | `minkowski_sum_convex(a, b)` | 各点集合の凸包のミンコフスキー和を反時計回りの頂点列で返す。整数版と実数版がある。 |
 | `convex_layers_count(points)` | 凸包を外側から取り除いた層数を返す。境界上の点は同じ層として除く。 |
@@ -659,6 +660,24 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h とすると、計算量は O(n log n + h²)。 |
 
 両方の最大面積関数は、符号付き64ビット整数の座標全域に対応する。面積の2倍が符号付き128ビット整数の上限を超えると `std::overflow_error` を送出する。例えば、x 座標の両端が `LLONG_MIN` と `LLONG_MAX` で高さ1の長方形の4頂点を渡すと、最大三角形の面積の2倍は `2^64 - 1`、最大四角形の面積の2倍は `2^65 - 2` となる。
+
+#### 整数点の内外判定と平行移動した凸多角形の共通部分
+
+整数版の `point_in_polygon` は単純多角形を対象とし、時計回りでも反時計回りでも使える。水平な半直線を横切る辺の向きを調べ、境界を含めて `O(N)` で判定する。`point_in_convex_polygon` には面積が正で反時計回りの凸多角形を渡す。辺上に途中の頂点がある場合も、その先まで辺が続くことを考慮する。先頭と同じ座標が先頭側・末尾側で連続して重複する回数を K とすると、整数版は `O(K + log N)`。
+
+```cpp
+std::vector<gs::PointI> p{{0,0}, {1,0}, {4,0}, {4,3}, {0,3}, {0,1}};
+auto loc = gs::point_in_convex_polygon(p, {3,0}); // Boundary
+gs::TranslatedConvexIntersectionI common(p, {{0,0}, {2,1}});
+bool edge = common.contains({2,1}); // true
+bool outside = common.contains({1,1}); // false
+```
+
+`TranslatedConvexIntersectionI` には面積が0でない凸多角形を周回順に渡す。上の例の共通部分は x が2以上4以下、y が1以上3以下の長方形になる。元の図形も含める場合は移動ベクトルに (0,0) を加える。空の移動ベクトル列では `contains` は常に `false` を返す。
+
+辺数を N、移動ベクトル数を M とする。N が32以上かつ M が8以上なら、移動ベクトルの凸包を作り、各辺の条件が最も厳しくなる頂点を凸包に沿って順に求める。構築時間は `O(N + M log M)`、補助領域は `O(N + M)`。それ以外では各辺で全移動ベクトルを調べる。構築後の照会は最悪 `O(N)`。
+
+入力の座標と移動量には `long long` 全域を使える。辺の差が64ビット、または半平面の定数が符号付き128ビットに収まらない場合は、該当する移動を照会点から差し引いて元の辺との向きを判定する。逆移動後の点が座標範囲外なら元の凸多角形に含まれないため、共通部分の外側と判定できる。
 
 #### 動的凸包
 

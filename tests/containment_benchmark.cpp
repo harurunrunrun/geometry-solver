@@ -1,0 +1,33 @@
+#include "solver.hpp"
+#include <chrono>
+#include <random>
+using namespace gs;
+template<class F>void bench(const char* name,F run){
+    auto start=std::chrono::steady_clock::now();
+    auto result=run();
+    auto dt=std::chrono::steady_clock::now()-start;
+    std::cout<<name<<"  "<<std::chrono::duration<double,std::micro>(dt).count()<<" us/case  checksum="<<result<<std::endl;
+}
+using Points=Vec<PtI>;
+static Points circle(int n,I64 r){
+    Points p;
+    for(int i=0;i<n;i++){
+        auto a=2*acosl(-1)*i/n;
+        p.push_back({llround(r*cosl(a)),llround(r*sinl(a))});
+    }
+    return p;
+}
+int main(){
+    auto p=circle(4096,1000000000),shifts=circle(8192,100000000);
+    TranslatedConvexIntersectionI t;
+    bench("build circle",[&]{t.reset(p,shifts);return t.edge_count();});
+    bench("inside",[&]{int s=0;for(int i=0;i<1000;i++)s+=t.contains({i,123});return s;});
+    std::mt19937 gen(93448);
+    Points q;
+    for(int i=0;i<2000;i++)q.push_back({I64(gen()%2400000001U)-1200000000,I64(gen()%2400000001U)-1200000000});
+    bench("mixed",[&]{int s=0;for(auto x:q)s+=t.contains(x);return s;});
+    bench("polygon",[&]{int s=0;for(auto x:q)s+=int(point_in_polygon(p,x));return s;});
+    bench("convex",[&]{int s=0;for(auto x:q)s+=int(point_in_convex_polygon(p,x));return s;});
+    bench("small build",[&]{size_t s=0;for(auto x:q){t.reset({{0,0},{5,0},{5,4},{0,4}},{x});s+=t.edge_count();}return s;});
+    bench("small base",[&]{t.reset({{0,0},{5,0},{5,4},{0,4}},shifts);return t.edge_count();});
+}
