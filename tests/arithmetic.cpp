@@ -132,7 +132,25 @@ static void interval_basis() {
 #endif
 }
 
+static void constant_constraints() {
+    using P = QuadPoly<2>;
+    auto x = P::variable_poly(0);
+    auto z = P::constant_poly(0), pos = P::constant_poly(1), neg = P::constant_poly(-1);
+    assert(detail::constant_signs<2>({z,pos},{pos},2) == 1);
+    assert(detail::constant_signs<2>({z},{z},2) == -1);
+    assert(detail::constant_signs<2>({x,neg},{},2) == 0);
+    assert(detail::constant_signs<2>({neg,x},{},2) == -1);
+    assert(detail::constant_signs<2>({},{x,z},2) == 0);
+#if GS_ENABLE_ELLIPSOID_QUADRATIC_OPTIMIZATION
+    auto r = f37<2>(x,{pos},{z},x,2,true);
+    assert(r && r->status==SolveStatus::Infeasible);
+    assert(r->feasibility_certified && r->optimality_certified && !r->attained);
+    assert(!f37<2>(x,{x,neg},{},x,2,true));
+#endif
+}
+
 int main() {
+    constant_constraints();
     interval_basis();
     square_roots();
     roots();

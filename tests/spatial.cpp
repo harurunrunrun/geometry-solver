@@ -105,7 +105,55 @@ static void directions() {
     measure("sorted sites 20k", sites);
 }
 
+static void hulls() {
+    std::mt19937 rng(7123);
+    std::vector<PointI> p;
+    auto draw = [&] { return int(rng()%2000001) - 1000000; };
+    for (int i = 0; i < 50000; ++i) {
+        p.push_back({draw(),draw()});
+        rng.discard(3);
+    }
+    auto hull = [&] { return convex_hull(p, false).size(); };
+    measure("integer hull 50k", hull);
+    measure("boundary hull 50k", [&] { return convex_hull(p, true).size(); });
+    measure("nearest sites 50k", [&] {
+        auto v = nearest_site_direction_probabilities(p);
+        Real sum = 0;
+        for (int i=0; i<int(p.size()); ++i) sum += (i+1)*v[i];
+        return sum;
+    });
+    std::sort(p.begin(), p.end(), [](PointI a, PointI b) {
+        return std::tie(a.x,a.y) < std::tie(b.x,b.y);
+    });
+    measure("sorted hull 50k", hull);
+    std::mt19937_64 gen(315);
+    std::uniform_int_distribution<I64> full(Lim<I64>::min(),Lim<I64>::max());
+    for (auto& q:p) q = {full(gen),full(gen)};
+    measure("wide hull 50k", hull);
+    for (int i=0; i<50000; ++i) p[i]={i,I64(i)*i};
+    measure("parabola 50k", hull);
+    std::shuffle(p.begin(),p.end(),rng);
+    measure("shuffled parabola 50k", hull);
+    for (auto& q:p) q = {draw()%10,draw()%10};
+    measure("duplicates 50k", hull);
+    for (auto& q:p) q = {draw(),0};
+    measure("line 50k", hull);
+    p.resize(5000);
+    for (auto& q:p) q = {draw(), draw()};
+    auto layers = [&] { return convex_layers_count(p); };
+    measure("random layers 5k", layers);
+    p.clear();
+    for (int i=1; i<=300; ++i)
+        for (int x : {-i,i}) for (int y : {-i,i}) p.push_back({x,y});
+    std::shuffle(p.begin(),p.end(),rng);
+    measure("nested squares 1200", layers);
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--hulls") {
+        hulls();
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--directions") {
         directions();
         return 0;

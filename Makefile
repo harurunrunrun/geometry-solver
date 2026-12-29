@@ -1,6 +1,6 @@
 CXXFLAGS ?= -std=c++17 -O2
 BUILD := workspace/tests
-TESTS := test directions arithmetic quadrilateral lattice triangles calipers minkowski distance kdtree
+TESTS := test hulls directions arithmetic quadrilateral lattice triangles calipers minkowski distance kdtree
 BINS := $(foreach mode,0 1,$(addprefix $(BUILD)/$(mode)/,$(TESTS)))
 
 .PHONY: test size benchmark
