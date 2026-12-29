@@ -55,6 +55,18 @@ int main() {
             for (auto a : p) ans += std::abs(x - a.x) + std::abs(y - a.y) <= r;
             if (diamonds.at(i) != ans) return 1;
         }
+        auto squares = run("Chebyshev", n, [&] { return count_points_in_chebyshev_balls(p, balls); });
+        auto scan = [&] {
+            std::vector<int> v(n);
+            for (int i = 0; i < n; i += n == 5000 ? 1 : 1999) {
+                auto [x, y, r] = balls[i];
+                for (auto a : p) v[i] += std::max(std::abs(x - a.x), std::abs(y - a.y)) <= r;
+            }
+            return v;
+        };
+        auto reference = n == 5000 ? run("Chebyshev scan", n, scan) : scan();
+        for (int i = 0; i < n; i += n == 5000 ? 1 : 1999)
+            if (squares.at(i) != reference[i]) return 1;
         auto fast = run("sweep", n, [&] { return count_points_in_rectangles(p, boxes); });
         auto count = [&](int i) {
             auto [l, b, r, t] = boxes[i];

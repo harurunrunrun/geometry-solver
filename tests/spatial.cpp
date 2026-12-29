@@ -40,6 +40,10 @@ int main() {
     measure("distance 200k", [&] { return closest_pair_distance(pts); });
     for (int i = 0; i < 200000; ++i) pts[i] = {Real(i % 500), Real(i / 500)};
     measure("grid 200k", pair);
+    for (int i = 0; i < 200000; ++i) pts[i] = {1, Real(i)};
+    measure("vertical 200k", pair);
+    for (int i = 0; i < 200000; ++i) pts[i] = {Real(i), Real(i)};
+    measure("diagonal 200k", pair);
 
     std::vector<PointI> points;
     std::vector<std::array<long long, 4>> boxes;
@@ -51,6 +55,21 @@ int main() {
     measure("rectangles 200k", [&] {
         auto counts = count_points_in_rectangles(points, boxes);
         return std::accumulate(counts.begin(), counts.end(), 0LL);
+    });
+
+    std::vector<std::array<I64, 3>> balls;
+    std::vector<BoundingBoxR> regions;
+    for (auto [a, b, c, d] : boxes) {
+        balls.push_back({(a+c)/2, (b+d)/2, (c-a)/2});
+        if (regions.size() < 20000) regions.push_back({Real(a), Real(b), Real(c), Real(d), false});
+    }
+    measure("Manhattan 200k", [&] {
+        auto counts = count_points_in_manhattan_balls(points, balls);
+        return std::accumulate(counts.begin(), counts.end(), 0LL);
+    });
+    measure("rectangle union 20k", [&] {
+        auto result = axis_aligned_rectangle_union_measure(regions);
+        return result.area + result.perimeter;
     });
 
     KdTree2D tree(points);

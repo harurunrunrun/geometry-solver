@@ -2036,52 +2036,62 @@ inline Real point_polygon_distance(const Vec<PtR>&p,const PtR&q){return point_in
 struct ClosestPairResultR{int first{-1},second{-1};Real distance{Lim<Real>::infinity()};};
 namespace detail{
 template<class T>ClosestPairResultR nearest(Vec<T>&p){
-    int n=p.size();
-    if(n<2)return{};
-    constexpr bool ids=std::is_same_v<T,Site>;
-    order_points(p);
-    ClosestPairResultR best;
-    auto update=[&](const T&a,const T&b){
-        Real d=distance(a,b);
-        if constexpr(ids){
-            if(d>best.distance)return;
-            int i=std::min(a.id,b.id),j=std::max(a.id,b.id);
-            if(d<best.distance||std::pair{i,j}<std::pair{best.first,best.second})best={i,j,d};
-        }else best.distance=std::min(best.distance,d);
-    };
-    // Equal coordinates are ordered by id. Check all groups for the smallest pair.
-    for(int i=1;i<n;++i)if(p[i].x==p[i-1].x&&p[i].y==p[i-1].y)update(p[i-1],p[i]);
-    if(!best.distance)return best;
-    Vec<T>tmp(n);
-    auto by_y=[](const T&a,const T&b){return a.y<b.y;};
-    auto solve=[&](auto&self,int l,int r)->void{
-        if(r-l<=4){
-            for(int i=l;i<r;++i)for(int j=l;j<i;++j)update(p[i],p[j]);
-            std::sort(p.begin()+l,p.begin()+r,by_y);
-            return;
-        }
-        int m=(l+r)/2;
-        Real x=p[m].x;
-        self(self,l,m);self(self,m,r);
-        std::merge(p.begin()+l,p.begin()+m,p.begin()+m,p.begin()+r,tmp.begin(),by_y);
-        // Reuse the consumed prefix of the merge buffer for the strip.
-        int size=0;
-        for(int i=l;i<r;++i){
-            p[i]=tmp[i-l];
-            if(fabs(p[i].x-x)>best.distance)continue;
-            for(int j=size-1;j>=0&&p[i].y-tmp[j].y<=best.distance;--j)update(p[i],tmp[j]);
-            tmp[size++]=p[i];
-        }
-    };
-    solve(solve,0,n);
-    return best;
+  int n=p.size();
+  if(n<2)return{};
+  constexpr bool ids=std::is_same_v<T,Site>;
+  order_points(p);
+  ClosestPairResultR best;
+  auto update=[&](const T&a,const T&b){
+    Real d=distance(a,b);
+    if constexpr(ids){
+      if(d>best.distance)return;
+      int i=std::min(a.id,b.id),j=std::max(a.id,b.id);
+      if(d<best.distance||std::pair{i,j}<std::pair{best.first,best.second})best={i,j,d};
+    }else best.distance=std::min(best.distance,d);
+  };
+  // Equal x sorts by y, then id.
+  for(int i=1;i<n;++i)update(p[i-1],p[i]);
+  if(!best.distance)for(int i=1;i<n;++i)
+    if(p[i].x==p[i-1].x&&p[i].y==p[i-1].y)return best;
+  Real tiny=std::sqrt(Lim<Real>::min());
+  // Dense strip or underflow: divide and conquer.
+  int k=2;
+  for(;k<n&&best.distance>=tiny;++k){
+    if(k>=32&&p[k].x-p[k-32].x<=best.distance)break;
+    for(int j=k-2;j>=0&&p[k].x-p[j].x<=best.distance;--j)update(p[k],p[j]);
+  }
+  if((k==n||p[0].x==p[n-1].x)&&best.distance>=tiny)return best;
+  Vec<T>tmp(n);
+  auto by_y=[](const T&a,const T&b){return a.y<b.y;};
+  auto solve=[&](auto&self,int l,int r)->void{
+    if(best.distance>=tiny&&p[l].x==p[r-1].x)return;
+    if(r-l<=4){
+      for(int i=l;i<r;++i)for(int j=l;j<i;++j)update(p[i],p[j]);
+      std::sort(p.begin()+l,p.begin()+r,by_y);
+      return;
+    }
+    int m=l+(r-l)/2;
+    Real x=p[m].x;
+    self(self,l,m);self(self,m,r);
+    std::merge(p.begin()+l,p.begin()+m,p.begin()+m,p.begin()+r,tmp.begin(),by_y);
+    // Reuse the merged prefix for the strip.
+    int size=0;
+    for(int i=l;i<r;++i){
+      p[i]=tmp[i-l];
+      if(fabs(p[i].x-x)>best.distance)continue;
+      for(int j=size-1;j>=0&&p[i].y-tmp[j].y<=best.distance;--j)update(p[i],tmp[j]);
+      tmp[size++]=p[i];
+    }
+  };
+  solve(solve,0,n);
+  return best;
 }
 }
 inline ClosestPairResultR closest_pair(const Vec<PtR>&a){
-    Vec<detail::Site>p;
-    p.reserve(a.size());
-    for(auto&q:a)p.push_back({q,int(p.size())});
-    return detail::nearest(p);
+  Vec<detail::Site>p;
+  p.reserve(a.size());
+  for(auto&q:a)p.push_back({q,int(p.size())});
+  return detail::nearest(p);
 }
 inline Real closest_pair_distance(Vec<PtR>p){return detail::nearest(p).distance;}
 inline CircleR circle_from_two_points(const PtR&a,const PtR&b){PtR c=(a+b)/Real(2);return{c,distance(a,b)/2};}
@@ -2262,49 +2272,62 @@ inline I64 count_unit_squares_in_circle(I64 r){
     if(r>(1LL<<32))throw std::overflow_error("count");
     return count_lattice_rectangles_in_circle_scaled(0,0,2*r,1,1,2);
 }
-// Closed boxes (xmin,ymin,xmax,ymax). Process left edges before equal x, right edges after.
+// At equal x, process left edges, points, then right edges.
 namespace detail{
 template<class T>Vec<int>box_counts(Vec<Vec2<T>>&p,const Vec<Arr<T,4>>&boxes){
-    struct Edge{T x;int sign,id,lo,hi;};
-    Vec<Edge>e;
-    Vec<int>ans(boxes.size()),bit(p.size()+1);
-    Vec<T>y;
-    e.reserve(2*boxes.size());y.reserve(p.size());
-    for(auto a:p)y.push_back(a.y);
-    std::sort(y.begin(),y.end());
-    std::sort(p.begin(),p.end(),[](auto a,auto b){return a.x<b.x;});
-    for(int i=0;i<(int)boxes.size();++i){
-        auto [a,b,c,d]=boxes[i];
-        if(a>c||b>d)continue;
-        int l=std::lower_bound(y.begin(),y.end(),b)-y.begin();
-        int h=std::upper_bound(y.begin(),y.end(),d)-y.begin();
-        if(l==h)continue;
-        e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
+  struct Edge{T x;int sign,id,lo,hi;};
+  Vec<int>ans(boxes.size());
+  if(p.empty()||boxes.empty())return ans;
+  Vec<Edge>e;Vec<T>y;
+  e.reserve(2*boxes.size());y.reserve(p.size());
+  std::sort(p.begin(),p.end(),[](auto a,auto b){return a.y<b.y;});
+  for(auto&a:p){
+    if(y.empty()||a.y!=y.back())y.push_back(a.y);
+    a.y=y.size();
+  }
+  std::sort(p.begin(),p.end(),[](auto a,auto b){return a.x<b.x;});
+  Vec<int>bit(y.size()+1);
+  for(int i=0;i<(int)boxes.size();++i){
+    auto [a,b,c,d]=boxes[i];
+    if(a>c||b>d)continue;
+    // Search both ranks with the same halving step.
+    int l=0,h=0;
+    for(int n=y.size();n;n/=2){
+      int k=n-n/2;
+      if(y[l+k-1]<b)l+=k;
+      if(y[h+k-1]<=d)h+=k;
     }
-    std::sort(e.begin(),e.end(),[](Edge a,Edge b){return a.x==b.x?a.sign<b.sign:a.x<b.x;});
-    auto sum=[&](int i){int v=0;for(;i;i&=i-1)v+=bit[i];return v;};
-    size_t k=0;
-    for(auto [x,s,i,l,h]:e){
-        while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x))){
-            for(size_t j=std::lower_bound(y.begin(),y.end(),p[k++].y)-y.begin()+1;j<bit.size();j+=j&-j)++bit[j];
-        }
-        ans[i]+=s*(sum(h)-sum(l));
+    if(l==h)continue;
+    e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
+  }
+  std::sort(e.begin(),e.end(),[](Edge a,Edge b){return a.x==b.x?a.sign<b.sign:a.x<b.x;});
+  auto sum=[&](int i){int v=0;for(;i;i&=i-1)v+=bit[i];return v;};
+  size_t k=0;
+  for(auto [x,s,i,l,h]:e){
+    while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x))){
+      for(size_t j=p[k++].y;j<bit.size();j+=j&-j)++bit[j];
     }
-    return ans;
+    ans[i]+=s*(sum(h)-sum(l));
+  }
+  return ans;
+}
+template<bool L1>Vec<int>balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){
+  using P=Vec2<I128>;
+  auto map=[](I128 x,I128 y){return L1?P{x+y,x-y}:P{x,y};};
+  Vec<P>v;
+  Vec<Arr<I128,4>>b;
+  v.reserve(p.size());b.reserve(q.size());
+  for(auto [x,y]:p)v.push_back(map(x,y));
+  for(auto [x,y,r]:q){
+    auto [u,w]=map(x,y);
+    b.push_back({u-r,w-r,u+r,w+r});
+  }
+  return box_counts(v,b);
 }
 }
 inline Vec<int>count_points_in_rectangles(Vec<PtI>p,const Vec<Arr<I64,4>>&b){return detail::box_counts(p,b);}
-inline Vec<int>count_points_in_manhattan_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&queries){
-    Vec<Vec2<I128>>v;
-    Vec<Arr<I128,4>>boxes;
-    v.reserve(p.size());boxes.reserve(queries.size());
-    for(auto [x,y]:p)v.push_back({I128(x)+y,I128(x)-y});
-    for(auto [x,y,r]:queries){
-        I128 u=I128(x)+y,w=I128(x)-y;
-        boxes.push_back({u-r,w-r,u+r,w+r});
-    }
-    return detail::box_counts(v,boxes);
-}
+inline Vec<int>count_points_in_manhattan_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){return detail::balls<true>(p,q);}
+inline Vec<int>count_points_in_chebyshev_balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){return detail::balls<false>(p,q);}
 struct BoundingBoxR{Real min_x{0},min_y{0},max_x{0},max_y{0};bool empty{true};void add(const PtR&p){if(empty){min_x=max_x=p.x;min_y=max_y=p.y;empty=false;}else{min_x=std::min(min_x,p.x);max_x=std::max(max_x,p.x);min_y=std::min(min_y,p.y);
 max_y=std::max(max_y,p.y);}}
 void add(const CircleR&c){add(PtR{c.center.x-c.radius,c.center.y-c.radius});add(PtR{c.center.x+c.radius,c.center.y+c.radius});}
@@ -2629,23 +2652,22 @@ inline Opt<Real>circle_center_distance_for_intersection_area(Real radius_a,Real 
 Real pi=acosl(-1),maximum=pi*std::min(radius_a,radius_b)*std::min(radius_a,radius_b),tol=1e-13L*(1+maximum);if(area>maximum+tol)return nullopt;if(area<=tol)return radius_a+radius_b;if(maximum-area<=tol)return fabs(radius_a-radius_b);
 Real lo=fabs(radius_a-radius_b),hi=radius_a+radius_b;for(int i=0;i<iterations;++i){Real m=(lo+hi)/2,z=circle_circle_intersection_area(CircleR{{0,0},radius_a},CircleR{{m,0},radius_b});if(z>area)lo=m;else hi=m;}return(lo+hi)/2;}
 
-
-
-
-
-
-
 struct RectangleUnionMeasure{Real area{0},perimeter{0};};
 inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&rectangles){struct E{Real x,y1,y2;int delta;};Vec<E>e;Vec<Real>ys;
 for(auto r:rectangles)if(!r.empty&&r.min_x<r.max_x&&r.min_y<r.max_y){e.push_back({r.min_x,r.min_y,r.max_y,1});e.push_back({r.max_x,r.min_y,r.max_y,-1});ys.push_back(r.min_y);ys.push_back(r.max_y);}if(e.empty())return{};
 std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());std::sort(e.begin(),e.end(),[](const E&a,const E&b){return a.x<b.x||(a.x==b.x&&a.delta>b.delta);});int n=(int)ys.size()-1;Vec<int>cover(4*n);Vec<Real>len(4*n);
-Vec<int>segments(4*n);Vec<char>left(4*n),right(4*n);std::function<void(int,int,int)>pull=[&](int v,int l,int r){if(cover[v]){len[v]=ys[r]-ys[l];segments[v]=1;left[v]=right[v]=1;}
+Vec<int>segments(4*n);Vec<char>left(4*n),right(4*n);auto pull=[&](int v,int l,int r){if(cover[v]){len[v]=ys[r]-ys[l];segments[v]=1;left[v]=right[v]=1;}
 else if(r-l==1){len[v]=0;segments[v]=0;left[v]=right[v]=0;}else{len[v]=len[v*2]+len[v*2+1];segments[v]=segments[v*2]+segments[v*2+1]-(right[v*2]&&left[v*2+1]);left[v]=left[v*2];right[v]=right[v*2+1];}};
-std::function<void(int,int,int,int,int,int)>add=[&](int v,int l,int r,int ql,int qr,int d){if(qr<=l||r<=ql)return;if(ql<=l&&r<=qr)cover[v]+=d;else{int m=(l+r)/2;add(v*2,l,m,ql,qr,d);add(v*2+1,m,r,ql,qr,d);}pull(v,l,r);};
-RectangleUnionMeasure out;Real previous_x=e[0].x;size_t i=0;while(i<e.size()){Real x=e[i].x,dx=x-previous_x;out.area+=len[1]*dx;out.perimeter+=2*segments[1]*dx;Real before=len[1];size_t j=i;
-while(j<e.size()&&e[j].x==x&&e[j].delta>0){int l=std::lower_bound(ys.begin(),ys.end(),e[j].y1)-ys.begin(),r=std::lower_bound(ys.begin(),ys.end(),e[j].y2)-ys.begin();add(1,0,n,l,r,e[j].delta);out.perimeter+=fabs(len[1]-before);before=len[1];++j;
-}while(j<e.size()&&e[j].x==x){int l=std::lower_bound(ys.begin(),ys.end(),e[j].y1)-ys.begin(),r=std::lower_bound(ys.begin(),ys.end(),e[j].y2)-ys.begin();add(1,0,n,l,r,e[j].delta);out.perimeter+=fabs(len[1]-before);before=len[1];++j;}previous_x=x;
-i=j;}return out;}
+auto add=[&](auto&self,int v,int l,int r,int ql,int qr,int d)->void{if(qr<=l||r<=ql)return;if(ql<=l&&r<=qr)cover[v]+=d;else{int m=(l+r)/2;self(self,v*2,l,m,ql,qr,d);self(self,v*2+1,m,r,ql,qr,d);}pull(v,l,r);};
+auto rank=[&](Real y){return std::lower_bound(ys.begin(),ys.end(),y)-ys.begin();};
+RectangleUnionMeasure out;Real x=e[0].x;
+for(auto a:e){
+    Real dx=a.x-x,before=len[1];x=a.x;
+    out.area+=before*dx;out.perimeter+=2*segments[1]*dx;
+    add(add,1,0,n,rank(a.y1),rank(a.y2),a.delta);
+    out.perimeter+=fabs(len[1]-before);
+}
+return out;}
 inline Real axis_aligned_rectangle_union_area(const Vec<BoundingBoxR>&rectangles){return axis_aligned_rectangle_union_measure(rectangles).area;}
 inline Real axis_aligned_rectangle_union_perimeter(const Vec<BoundingBoxR>&rectangles){return axis_aligned_rectangle_union_measure(rectangles).perimeter;}
 

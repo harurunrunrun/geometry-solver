@@ -34,8 +34,8 @@ int main() {
 - `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、121ビット整数の平方根、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
 - `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
-- `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点の最近点対、長方形集計、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
-- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形とマンハッタン距離の範囲内にある点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
+- `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点、直線上の最近点対、長方形とマンハッタン距離の点数集計、長方形の和集合、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
+- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
@@ -749,6 +749,7 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `KdTree2D::reset(points)` | 点集合を入れ替えて再構築する。 |
 | `count_points_in_rectangles(points, boxes)` | `vector<PointI>` と `vector<array<long long,4>>` を渡すと各閉矩形の点数を入力順に `vector<int>` で返す。矩形は `{xmin, ymin, xmax, ymax}`。上下限が逆なら0、重複点は別々に数える。点数 N、矩形数 Q として、走査線と Fenwick 木で時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `count_points_in_manhattan_balls(points, queries)` | `vector<PointI>` と `vector<array<long long,3>>` を受け取り、各 `{x, y, r}` について中心 (x, y) からのマンハッタン距離が r 以下の点数を入力順に返す。重複点を含み、負の半径なら0。座標を `__int128` で (x+y, x−y) に変換して閉矩形に帰着する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
+| `count_points_in_chebyshev_balls(points, queries)` | 上と同じ入力形式で、各中心からチェビシェフ距離が r 以下の点数を返す。軸に平行な正方形の境界上の点と重複点を含み、負の半径なら0。端点の計算には `__int128` を使用する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `KdTree2D::range_search(sx, tx, sy, ty)` | 閉矩形内にある点の元の添字を昇順で返す。 |
 | `KdTree2D::range_count(sx, tx, sy, ty)` | 閉矩形 `[sx,tx] × [sy,ty]` 内の点数を返す。上下限が逆なら 0。 |
 | `KdTree2D::count_in_disk(center, radius)` | 中心 `PointI`、半径 `long long` の閉円盤内の点数を返す。半径は二乗せずに渡す。負なら 0。 |
