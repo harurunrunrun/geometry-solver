@@ -52,4 +52,29 @@ int main() {
         auto counts = count_points_in_rectangles(points, boxes);
         return std::accumulate(counts.begin(), counts.end(), 0LL);
     });
+
+    KdTree2D tree(points);
+    measure("KD full search 200k", [&] {
+        auto ids = tree.range_search(0, 1LL << 32, 0, 1LL << 32);
+        return std::accumulate(ids.begin(), ids.end(), 0LL);
+    });
+
+    std::vector<PointR> hull;
+    for (int i = -1024; i <= 1024; ++i) hull.push_back({2048.L * i, Real(i * i)});
+    measure("minimum width 2049", [&] { return convex_polygon_minimum_width(hull); });
+    measure("minimum area 2049", [&] { return minimum_area_bounding_rectangle(hull).area; });
+
+    std::vector<PointR> a, b;
+    for (int i = 0; i < 384; ++i) {
+        a.push_back({Real(i), Real(i * i)});
+        b.push_back({Real(i + 500), Real(i * i + i)});
+    }
+    measure("Minkowski sum 384+384", [&] { return polygon_area2(minkowski_sum_convex(a, b)); });
+    measure("convex distance 384+384", [&] { return distance_between_convex_polygons(a, b); });
+
+    points.resize(400);
+    measure("triangle types 400", [&] {
+        auto t = count_triangle_types(points);
+        return t.acute + 3 * t.obtuse + 5 * t.right + 7 * t.degenerate;
+    });
 }

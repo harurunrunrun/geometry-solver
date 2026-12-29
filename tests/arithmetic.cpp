@@ -51,7 +51,61 @@ static void roots() {
     }
 }
 
+static void square_roots() {
+    // Both square boundaries and a rounded floating seed of 2^64.
+    auto check = [](U128 x) {
+        auto y = integer_sqrt_floor(x);
+        assert(U128(y) * y <= x);
+        if (y != std::numeric_limits<U64>::max()) assert(U128(y + 1) * (y + 1) > x);
+    };
+    check(0);
+    check(~U128(0));
+    std::mt19937_64 rng(4781);
+    for (int i = 0; i < 10000; ++i) {
+        U128 r = rng();
+        check(r * r);
+        if (r) check(r * r - 1);
+        check(r * r + 1);
+        check((r << 64) | rng());
+    }
+    try { integer_sqrt_floor(Integer(-1)); assert(false); }
+    catch (const std::domain_error&) {}
+    for (int i = 0; i <= 63; ++i) {
+        Integer r = Integer(1) << i;
+        assert(integer_sqrt_floor(Integer(r * r)) == r);
+        assert(integer_sqrt_floor(Integer(r * r - 1)) == r - 1);
+        assert(integer_sqrt_floor(Integer(r * r + 1)) == r);
+    }
+#if GS_USE_CPP_INT
+    Integer huge = (Integer(1) << 2048) + 137;
+    assert(integer_sqrt_floor(Integer(huge * huge - 1)) == huge - 1);
+    assert(integer_sqrt_floor(Integer(huge * huge)) == huge);
+#else
+    Integer top = (Integer(1) << 126) - 1 + (Integer(1) << 126);
+    assert(integer_sqrt_floor(top) == Integer(13043817825332782212ULL));
+#endif
+}
+
+static void interval_basis() {
+#if GS_ENABLE_INTERVAL_CERTIFICATION
+    using Q = QuadPoly<2>;
+    Q x = Q::variable_poly(0), y = Q::variable_poly(1);
+    std::vector<Q> dependent{x, x * Rational(2)};
+    std::array<Real, 2> center{};
+    std::array<Interval, 2> box{Interval(-1, 1), Interval(-1, 1)};
+    assert(!f17<2>(dependent, {}, {}, center, 2));
+    assert(f19<2>(dependent, {}, {}, box, 2).classification == T0::Unknown);
+    dependent.push_back(x + y);
+    auto verified = f17<2>(dependent, {}, {}, center, 2);
+    assert(verified && (*verified)[0].contains(0) && (*verified)[1].contains(0));
+    assert(f19<2>(dependent, {}, {}, box, 2).classification == T0::UniqueFeasibleRoot);
+    assert(f19<2>(dependent, {}, {Q::constant_poly(-1)}, box, 2).classification == T0::Excluded);
+#endif
+}
+
 int main() {
+    interval_basis();
+    square_roots();
     roots();
     std::mt19937 rng(1368);
     auto fraction = [&]() { return Rational(int(rng() % 31) - 15, 1 + rng() % 12); };

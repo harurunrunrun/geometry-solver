@@ -47,6 +47,7 @@ static void constraints() {
     // A closed inequality that is tight at both roots must allow both points.
     auto bounded = s;
     bounded.add_inside_circle(c, a, 25);
+    bounded.add_outside_circle(c, b, 25);
     auto boundary = bounded.query_point_candidates(c);
     assert(boundary.values.size() == 2 && boundary.feasibility_certified && boundary.solution_set_complete);
     auto y = s.y_expr(c);
@@ -483,7 +484,99 @@ static void constructions() {
     assert(s.query_point(first).status == SolveStatus::Infeasible);
 }
 
+static void directed_angles_and_inversion() {
+    GeoSolver<> s;
+    // The strict sign picks a single ray of the line, even for a right angle.
+    for (int u : {-1, 0, 1}) for (int v : {-1, 0, 1}) {
+        s.clear();
+        auto a = s.point(0, 0), b = s.point(2, 1), c = s.point(-1, 3), d = s.point();
+        if (!u && !v) {
+            int n = s.constraint_count();
+            try { s.add_directed_angle(a, b, c, d, 0, 0); assert(false); }
+            catch (const std::invalid_argument&) {}
+            assert(s.constraint_count() == n);
+            continue;
+        }
+        s.add_directed_angle(a, b, c, d, Rational(u, 3), Rational(v, 3));
+        s.add_distance2(c, d, 5 * (u * u + v * v));
+        auto p = s.query_point(d);
+        assert(p.status == SolveStatus::ExactRational && p.value.exact);
+        assert(p.feasibility_certified && p.solution_set_complete && p.solution_count == 1);
+        assert(p.value.x_exact == -1 + 2 * u - v && p.value.y_exact == 3 + u + 2 * v);
+    }
+    s.clear();
+    auto o = s.point(), a = s.point(), b = s.point();
+    s.add_distance2(o, a, 9);
+    s.add_distance2(o, b, 25);
+    s.add_directed_angle(o, a, o, b, 3, -4);
+    exact(s.query_value(s.dot_expr(o, a, o, b)), 9);
+    exact(s.query_value(s.area2_expr(o, a, b)), -12);
+    exact(s.query_value(s.dist2_expr(a, b)), 16);
+
+    s.clear();
+    o = s.point(1, 2);
+    a = s.point(4, 6);
+    b = s.point();
+    s.add_equal_point(o, b);
+    s.add_directed_angle(o, a, o, b, 1, 1);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+
+    s.clear();
+    o = s.point(1, 2);
+    a = s.point(4, 6);
+    b = s.point();
+    for (int r2 : {0, -1}) {
+        try { s.add_inverse_point(b, a, o, r2); assert(false); }
+        catch (const std::invalid_argument&) {}
+    }
+    s.add_inverse_point(b, a, o, 10);
+    auto inv = s.query_point(b);
+    assert(inv.value.exact && inv.feasibility_certified);
+    assert(inv.value.x_exact == Rational(11, 5) && inv.value.y_exact == Rational(18, 5));
+    auto c = s.point();
+    s.add_inverse_point(c, b, o, 10);
+    auto original = s.query_point(c);
+    assert(original.value.exact && original.feasibility_certified);
+    assert(original.value.x_exact == 4 && original.value.y_exact == 6);
+    s.add_inverse_point(c, o, o, 10);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+}
+
+static void mixed_products() {
+    GeoSolver<> s;
+    auto a = s.point(), b = s.point(), c = s.point(), d = s.point();
+    s.fix_x(a, Rational(1, 2));
+    s.fix_y(b, -4);
+    s.add_equal_point(a, c);
+    // Keep the other coordinates symbolic until linear elimination.
+    using F = GeoSolver<>::RawAffine;
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_y(a) - F::constant_expr(2)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_x(b) - F::constant_expr(3)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_x(d) - F::constant_expr(1)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_y(d) - F::constant_expr(-1)));
+    exact(s.query_value(s.dot_expr(a, b, c, d)), 19.25L);
+    exact(s.query_value(s.cross_expr(a, b, c, d)), -4.5L);
+    exact(s.query_value(s.dist2_expr(b, a)), 42.25L);
+    exact(s.query_value(s.dot_expr(a, c, b, d)), 0);
+    exact(s.query_value(s.cross_expr(d, b, a, c)), 0);
+}
+
+static void triangle_bounds() {
+    GeoSolver<> s;
+    auto a = s.point(0, 0), b = s.point(6, 0), c = s.point(0, 6);
+    for (int y : {-1, 0, 1}) {
+        auto p = s.point(1, y);
+        auto r = s.prove_inside_ccw_triangle(p, a, b, c);
+        auto closed = s.prove_inside_or_boundary_ccw_triangle(p, a, b, c);
+        assert(r.feasibility_certified && r.value == (y > 0));
+        assert(closed.feasibility_certified && closed.value == (y >= 0));
+    }
+}
+
 int main() {
+    triangle_bounds();
+    directed_angles_and_inversion();
+    mixed_products();
     distance_ranges();
     constructions();
     distance_bounds();

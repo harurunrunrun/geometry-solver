@@ -77,6 +77,10 @@ int main() {
         s.add_on_circle(p, center, 25);
         return s.maximize_value(s.x_expr(p)).value;
     });
+    measure("integer sqrt 121 bits", 500, [](int i) {
+        Integer x = (Integer(1) << 120) + (Integer(i) << 60);
+        return integer_to_real(integer_sqrt_floor(x));
+    });
     measure("max quadrilateral", 5, [](int i) {
         std::vector<PointI> p;
         for (int x = 0; x < 200; ++x) p.push_back({x, x * x * (i + 1)});

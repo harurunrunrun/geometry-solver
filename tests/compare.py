@@ -53,7 +53,7 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=("0", "1"), default="1", help="GS_USE_CPP_INT")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--lattice", action="store_true", help="time lattice counts and distance bounds")
-    group.add_argument("--spatial", action="store_true", help="time closest pairs and range counts")
+    group.add_argument("--spatial", action="store_true", help="time point sets, range queries and convex geometry")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         compare(args.base, args.mode, Path(directory), args.spatial, args.lattice)
