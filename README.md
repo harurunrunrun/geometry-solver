@@ -43,6 +43,7 @@ int main() {
 - `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
 - `python3 tests/compare.py 48ab27b --clip` は円盤と多角形の共通部分面積6例、線分と円の交点計算1例を比較する。面積または弦長の合計を100万倍して整数に丸めた値を照合する。接点で旧版が誤る例は `tests/clip.cpp` で理論値と比較する。
 - `python3 tests/compare.py ea7901e --polygon` は放物線上の10万頂点からなる多角形で、符号付き二倍面積、重心、凸性、点の内外判定を比較する。重心は両座標の和を整数に丸めて照合する。入力生成を除く。
+- `python3 tests/compare.py 7f54dd7 --crossings` は軸平行線分5万本の交差数を6種類の配置で比較する。処理を共通化した矩形内点数と長方形の和集合も計測する。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py d74d229 --unions` は各2万個の軸平行長方形で、和集合の面積と周長の同時計算、面積のみ、周長のみを比較する。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py dbb1ee2 --diameter` は10万頂点の凸多角形の直径と、4,096・32,768頂点の障害物に対する直進・迂回経路を比較する。固定幅整数版には `--mode 0` を付ける。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
@@ -805,7 +806,8 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `KdTree2D::range_search(sx, tx, sy, ty)` | 閉矩形内にある点の元の添字を昇順で返す。 |
 | `KdTree2D::range_count(sx, tx, sy, ty)` | 閉矩形 `[sx,tx] × [sy,ty]` 内の点数を返す。上下限が逆なら 0。 |
 | `KdTree2D::count_in_disk(center, radius)` | 中心 `PointI`、半径 `long long` の閉円盤内の点数を返す。半径は二乗せずに渡す。負なら 0。 |
-| `count_manhattan_segment_intersections(segments)` | 軸平行線分の水平・垂直交差数を走査線で数える。 |
+| `count_manhattan_segment_intersections(segments)` | 交差する水平線分と垂直線分の組数を `I64` で返す。 |
+| `manhattan_segment_intersection_counts(segments)` | 各線分と交差する直交線分の本数を入力順に `vector<int>` で返す。 |
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
 | `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。同距離なら添字の組が辞書順最小のものを返す。同一座標の点が複数組ある場合も同様。 |
 | `count_triangles_containing_point(points, q)` | 整数点 q を内部に含む三角形の個数を返す。 |
@@ -834,6 +836,20 @@ gs::KdTree2D tree({{0, 0}, {3, 4}, {3, 4}, {5, 5}});
 int box = tree.range_count(0, 3, 0, 4);   // 3
 int disk = tree.count_in_disk({0, 0}, 5); // 3
 ```
+
+#### 軸平行線分の交差数
+
+```cpp
+std::vector<gs::AxisAlignedSegmentI> s{
+    {{0,0},{4,0}}, {{2,-1},{2,1}}, {{4,0},{4,2}}, {{2,0},{2,0}}
+};
+auto total = gs::count_manhattan_segment_intersections(s); // 3
+auto counts = gs::manhattan_segment_intersection_counts(s); // {2,2,1,1}
+```
+
+線分は軸に平行なものを渡す。端点での接触を含め、長さ0の線分は水平として扱う。平行な線分同士は数えない。交点が同じでも線分の組ごとに数えるため、各線分の本数の和は全体の組数の2倍になる。
+
+同じ x 座標では水平線分の開始、垂直線分、水平線分の終了の順に処理する。垂直線分については、その y 区間にある有効な水平線分の本数を Fenwick 木で求める。線分ごとの集計ではもう一つの Fenwick 木で垂直線分の通過回数を記録し、各水平線分の両端での差を取る。交差を列挙せず、線分数を `N` としていずれも時間 `O(N log N)`、追加空間 `O(N)`。`N` が `int` の最大値を超えると `IntegerOverflow` を送出する。
 
 #### マンハッタン距離が最大の点対
 

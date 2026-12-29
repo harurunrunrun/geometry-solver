@@ -360,7 +360,59 @@ static void unions() {
     run("staircase 20k");
 }
 
+static void crossings() {
+    std::mt19937_64 rng(7823);
+    constexpr int n=50000;
+    std::vector<AxisAlignedSegmentI> s(n);
+    auto run=[&](const char* name) {
+        measure(name,[&]{return count_manhattan_segment_intersections(s);});
+    };
+    for (int i=0;i<n;++i) {
+        PointI a{I64(rng()),I64(rng())},b=a;
+        if (i%2) b.x=I64(rng()); else b.y=I64(rng());
+        s[i]={a,b};
+    }
+    run("random 50k");
+    for (int i=0;i<n;++i) {
+        int x=rng()%256, y=rng()%256;
+        if (i%2) s[i]={{x,y},{x+32,y}};
+        else s[i]={{x,y+32},{x,y}};
+    }
+    run("grid 50k");
+    for (int i=0;i<n;++i) {
+        if (i%2) s[i]={{-n,i},{n,i}};
+        else s[i]={{i,n},{i,-n}};
+    }
+    run("all pairs 50k");
+    for (int i=0;i<n;i+=2) s[i]={{i,0},{i,-n}};
+    run("separated 50k");
+    for (int i=0;i<n;++i) s[i]={{-n,i},{n,i}};
+    run("horizontal 50k");
+    for (int i=0;i<n;++i) s[i]={{i,n},{i,-n}};
+    run("vertical 50k");
+
+    // Other users of the same sweep helpers.
+    std::vector<PointI> points;
+    std::vector<std::array<I64,4>> boxes;
+    std::vector<BoundingBoxR> p;
+    for (int i=0;i<20000;++i) {
+        I64 x=rng()%100000, y=rng()%100000;
+        points.push_back({x,y});
+        boxes.push_back({x-500,y-500,x+500,y+500});
+        p.push_back({Real(x),Real(y),Real(x+500),Real(y+500),false});
+    }
+    measure("range counts 20k",[&]{
+        auto v=count_points_in_rectangles(points,boxes);
+        return std::accumulate(v.begin(),v.end(),0LL);
+    });
+    measure("union 20k",[&]{
+        auto m=axis_aligned_rectangle_union_measure(p);
+        return m.area+m.perimeter;
+    });
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--crossings") { crossings(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--unions") { unions(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--diameter") { diameter(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--polygon") { polygon(); return 0; }

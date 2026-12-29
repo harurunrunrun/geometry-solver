@@ -2360,11 +2360,67 @@ public:
     },nullptr);
   }
 };
-inline I64 count_manhattan_segment_intersections(const Vec<AxisAlignedSegmentI>&s){struct E{I64 x,y1,y2;int t;};Vec<E>e;Vec<I64>ys;for(auto z:s){I64 x1=z.a.x,x2=z.b.x,y1=z.a.y,y2=z.b.y;if(x1>x2)std::swap(x1,x2);if(y1>y2)std::swap(y1,y2);
-if(y1==y2){e.push_back({x1,y1,y1,0});e.push_back({x2,y1,y1,2});ys.push_back(y1);}else e.push_back({x1,y1,y2,1});}std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());
-std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x<b.x||(a.x==b.x&&a.t<b.t);});Vec<int>bit(ys.size()+1);auto add=[&](int i,int z){for(++i;i<(int)bit.size();i+=i&-i)bit[i]+=z;};auto sum=[&](int i){int r=0;for(;i>0;i-=i&-i)r+=bit[i];
-return r;};I64 ans=0;for(auto z:e)if(z.t==1){int l=std::lower_bound(ys.begin(),ys.end(),z.y1)-ys.begin(),r=std::upper_bound(ys.begin(),ys.end(),z.y2)-ys.begin();ans+=sum(r)-sum(l);}
-else{int i=std::lower_bound(ys.begin(),ys.end(),z.y1)-ys.begin();add(i,z.t==0?1:-1);}return ans;}
+namespace detail{
+template<class T>void compress(Vec<T>&y){
+ std::sort(y.begin(),y.end());
+ y.erase(std::unique(y.begin(),y.end()),y.end());
+}
+template<bool R=false,class E>void events(Vec<E>&e){
+ std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x==b.x?(R?a.d<b.d:a.d>b.d):a.x<b.x;});
+}
+struct BIT{
+ Vec<int>v;
+ BIT(size_t n):v(n?n+1:0){}
+ void add(size_t i,int d){for(++i;i<v.size();i+=i&-i)v[i]+=d;}
+ int sum(int i)const{int r=0;for(;i;i&=i-1)r+=v[i];return r;}
+};
+template<bool C=true,class T>auto ranks(const Vec<T>&y,T a,T b){
+ int l=0,h=0;
+ for(int n=y.size();n;n/=2){
+  int k=n-n/2;
+  if(y[l+k-1]<a)l+=k;
+  if(C?y[h+k-1]<=b:y[h+k-1]<b)h+=k;
+ }
+ return std::pair{l,h};
+}
+template<bool P>auto hits(const Vec<AxisAlignedSegmentI>&s){
+ struct E{I64 x;int l,h,i,d;};
+ if(s.size()>Lim<int>::max())throw IntegerOverflow();
+ Vec<I64>y;Vec<E>e;
+ I64 n=0;
+ Vec<int>r(P?s.size():0);
+ for(auto [a,b]:s)if(a.y==b.y)y.push_back(a.y);
+ if(!y.empty()&&y.size()<s.size()){
+  e.reserve(s.size()+y.size());
+  compress(y);
+  for(int i=0;i<(int)s.size();++i){
+   auto [a,b]=s[i];
+   if(a.x>b.x)std::swap(a.x,b.x);
+   if(a.y>b.y)std::swap(a.y,b.y);
+   auto [l,h]=ranks(y,a.y,b.y);
+   if(l==h)continue;
+   if(a.y==b.y){
+    e.push_back({a.x,l,h,i,1});
+    e.push_back({b.x,l,h,i,-1});
+   }else e.push_back({a.x,l,h,i,0});
+  }
+  events(e);
+  BIT p(y.size()),q(P?y.size():0);
+  for(auto [x,l,h,i,d]:e)if(d){
+   p.add(l,d);
+   if(P)r[i]-=d*q.sum(h);
+  }else{
+   int k=p.sum(h)-p.sum(l);
+   n+=k;
+   if(P)r[i]=k,q.add(l,1),q.add(h,-1);
+  }
+ }
+ if constexpr(P)return r;
+ else return n;
+}
+}
+inline I64 count_manhattan_segment_intersections(const Vec<AxisAlignedSegmentI>&s){return detail::hits<false>(s);}
+inline Vec<int>manhattan_segment_intersection_counts(const Vec<AxisAlignedSegmentI>&s){return detail::hits<true>(s);}
 inline CircleRelation circle_relation(const CircleR&a,const CircleR&b,Real eps=1e-12L){Real d=distance(a.center,b.center),s=a.radius+b.radius,t=fabs(a.radius-b.radius),sc=eps*(1+d+s);
 if(d<=sc&&t<=sc)return CircleRelation::Coincident;if(d>s+sc)return CircleRelation::Separate;if(fabs(d-s)<=sc)return CircleRelation::ExternallyTangent;if(d<t-sc)return CircleRelation::Contained;
 if(fabs(d-t)<=sc)return CircleRelation::InternallyTangent;return CircleRelation::Intersect;}
@@ -2499,42 +2555,35 @@ inline I64 count_unit_squares_in_circle(I64 r){
 }
 // At equal x, process left edges, points, then right edges.
 namespace detail{
-template<class T>Vec<int>box_counts(Vec<Vec2<T>>&p,const Vec<Arr<T,4>>&boxes){
-  struct Edge{T x;int sign,id,lo,hi;};
-  Vec<int>ans(boxes.size());
-  if(p.empty()||boxes.empty())return ans;
-  Vec<Edge>e;Vec<T>y;
-  e.reserve(2*boxes.size());y.reserve(p.size());
-  std::sort(p.begin(),p.end(),[](auto a,auto b){return a.y<b.y;});
-  for(auto&a:p){
-    if(y.empty()||a.y!=y.back())y.push_back(a.y);
-    a.y=y.size();
+template<class T>Vec<int>box_counts(Vec<Vec2<T>>&p,const Vec<Arr<T,4>>&q){
+ struct E{T x;int d,i,l,h;};
+ Vec<int>ans(q.size());
+ if(p.empty()||q.empty())return ans;
+ Vec<E>e;Vec<T>y;
+ e.reserve(2*q.size());y.reserve(p.size());
+ std::sort(p.begin(),p.end(),[](auto a,auto b){return a.y<b.y;});
+ for(auto&a:p){
+  if(y.empty()||a.y!=y.back())y.push_back(a.y);
+  a.y=y.size()-1;
+ }
+ std::sort(p.begin(),p.end(),[](auto a,auto b){return a.x<b.x;});
+ BIT bit(y.size());
+ for(int i=0;i<(int)q.size();++i){
+  auto [a,b,c,d]=q[i];
+  if(a>c||b>d)continue;
+  auto [l,h]=ranks(y,b,d);
+  if(l==h)continue;
+  e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
+ }
+ events<true>(e);
+ size_t k=0;
+ for(auto [x,s,i,l,h]:e){
+  while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x))){
+   bit.add(p[k++].y,1);
   }
-  std::sort(p.begin(),p.end(),[](auto a,auto b){return a.x<b.x;});
-  Vec<int>bit(y.size()+1);
-  for(int i=0;i<(int)boxes.size();++i){
-    auto [a,b,c,d]=boxes[i];
-    if(a>c||b>d)continue;
-    // Search both ranks with the same halving step.
-    int l=0,h=0;
-    for(int n=y.size();n;n/=2){
-      int k=n-n/2;
-      if(y[l+k-1]<b)l+=k;
-      if(y[h+k-1]<=d)h+=k;
-    }
-    if(l==h)continue;
-    e.push_back({a,-1,i,l,h});e.push_back({c,1,i,l,h});
-  }
-  std::sort(e.begin(),e.end(),[](Edge a,Edge b){return a.x==b.x?a.sign<b.sign:a.x<b.x;});
-  auto sum=[&](int i){int v=0;for(;i;i&=i-1)v+=bit[i];return v;};
-  size_t k=0;
-  for(auto [x,s,i,l,h]:e){
-    while(k<p.size()&&(p[k].x<x||(s>0&&p[k].x==x))){
-      for(size_t j=p[k++].y;j<bit.size();j+=j&-j)++bit[j];
-    }
-    ans[i]+=s*(sum(h)-sum(l));
-  }
-  return ans;
+  ans[i]+=s*(bit.sum(h)-bit.sum(l));
+ }
+ return ans;
 }
 template<bool L1>Vec<int>balls(const Vec<PtI>&p,const Vec<Arr<I64,3>>&q){
   using P=Vec2<I128>;
@@ -3251,73 +3300,66 @@ Real lo=fabs(r-R),hi=r+R;for(int i=0;i<steps;++i){Real m=(lo+hi)/2,z=circle_circ
 struct RectangleUnionMeasure{Real area{},perimeter{};};
 namespace detail{
 // -1 closed depth, 0 interior depth, 1 area, 2 area and perimeter
-template<int K>auto rect_sweep(const Vec<BoundingBoxR>&boxes){
-  struct E{Real x;int l,r,d;};
-  struct N{Real len;int c,n;bool l,r;};
-  struct D{int c,n;};
-  Vec<E>e;Vec<Real>y;
-  auto ok=[](auto&a){return !a.empty&&(K<0?a.min_x<=a.max_x&&a.min_y<=a.max_y:a.min_x<a.max_x&&a.min_y<a.max_y);};
-  for(auto&a:boxes)if(ok(a)){y.push_back(a.min_y);y.push_back(a.max_y);}
-  if(y.size()>Lim<int>::max())throw IntegerOverflow();
-  e.reserve(y.size());
-  std::sort(y.begin(),y.end());
-  y.erase(std::unique(y.begin(),y.end()),y.end());
-  for(auto&a:boxes)if(ok(a)){
-    int l=0,r=0;
-    for(int i=y.size();i;i/=2){
-      int k=i-i/2;
-      if(y[l+k-1]<a.min_y)l+=k;
-      if(y[r+k-1]<a.max_y)r+=k;
-    }
-    if constexpr(K<0)++r;
-    e.push_back({a.min_x,l,r,1});
-    e.push_back({a.max_x,l,r,-1});
+template<int K>auto rect_sweep(const Vec<BoundingBoxR>&p){
+ struct E{Real x;int l,r,d;};
+ struct N{Real len;int c,n;bool l,r;};
+ struct D{int c,n;};
+ Vec<E>e;Vec<Real>y;
+ auto ok=[](auto&a){return !a.empty&&(K<0?a.min_x<=a.max_x&&a.min_y<=a.max_y:a.min_x<a.max_x&&a.min_y<a.max_y);};
+ for(auto&a:p)if(ok(a)){y.push_back(a.min_y);y.push_back(a.max_y);}
+ if(y.size()>Lim<int>::max())throw IntegerOverflow();
+ e.reserve(y.size());
+ compress(y);
+ for(auto&a:p)if(ok(a)){
+  auto [l,r]=ranks<(K<0)>(y,a.min_y,a.max_y);
+  e.push_back({a.min_x,l,r,1});
+  e.push_back({a.max_x,l,r,-1});
+ }
+ events<K==0>(e);
+ Vec<std::conditional_t<(K<=0),D,N>>t(2*y.size());
+ RectangleUnionMeasure z;
+ Real x=0;
+ int h=0;
+ for(auto w:e){
+  int a=w.l,b=w.r;
+  Real u=w.x;
+  auto add=[&](auto&f,size_t v,int l,int r)->void{
+   auto&q=t[v];
+   int m=l+(r-l)/2;
+   // Left subtree has 2*(m-l)-1 nodes.
+   size_t i=v+1,j=v+2u*(m-l);
+   if(a<=l&&r<=b)q.c+=w.d;
+   else{
+    if(a<m)f(f,i,l,m);
+    if(b>m)f(f,j,m,r);
+   }
+   if constexpr(K<=0)q.n=q.c+(r-l==1?0:std::max(t[i].n,t[j].n));
+   else if(q.c){
+    q.len=y[r]-y[l];
+    if(K==2)q.n=1,q.l=q.r=true;
+   }
+   else if(r-l==1)q={};
+   else{
+    auto&A=t[i];auto&B=t[j];
+    q.len=A.len+B.len;
+    if(K==2)q.n=A.n+B.n-(A.r&&B.l),q.l=A.l,q.r=B.r;
+   }
+  };
+  auto&q=t[0];
+  if constexpr(K<=0){
+   add(add,0,0,y.size()-(K>=0));
+   h=std::max(h,q.n);
+  }else{
+   Real len=q.len;
+   if(len)z.area+=len*(u-x);
+   if(K==2&&q.n)z.perimeter+=2.L*q.n*(u-x);
+   add(add,0,0,y.size()-(K>=0));
+   if(K==2)z.perimeter+=fabs(q.len-len);
+   x=u;
   }
-  std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x==b.x?(K==0?a.d<b.d:a.d>b.d):a.x<b.x;});
-  Vec<std::conditional_t<(K<=0),D,N>>t(2*y.size());
-  RectangleUnionMeasure z;
-  Real x=0;
-  int h=0;
-  for(auto edge:e){
-    int a=edge.l,b=edge.r,d=edge.d;
-    Real u=edge.x;
-    auto add=[&](auto&f,size_t v,int l,int r)->void{
-      auto&q=t[v];
-      int m=l+(r-l)/2;
-      // Left subtree has 2*(m-l)-1 nodes.
-      size_t i=v+1,j=v+2u*(m-l);
-      if(a<=l&&r<=b)q.c+=d;
-      else{
-        if(a<m)f(f,i,l,m);
-        if(b>m)f(f,j,m,r);
-      }
-      if constexpr(K<=0)q.n=q.c+(r-l==1?0:std::max(t[i].n,t[j].n));
-      else if(q.c){
-        q.len=y[r]-y[l];
-        if constexpr(K==2)q.n=1,q.l=q.r=true;
-      }
-      else if(r-l==1)q={};
-      else{
-        auto&A=t[i];auto&B=t[j];
-        q.len=A.len+B.len;
-        if constexpr(K==2)q.n=A.n+B.n-(A.r&&B.l),q.l=A.l,q.r=B.r;
-      }
-    };
-    auto&q=t[0];
-    if constexpr(K<=0){
-      add(add,0,0,y.size()-(K>=0));
-      h=std::max(h,q.n);
-    }else{
-      Real w=q.len;
-      if(w)z.area+=w*(u-x);
-      if constexpr(K==2)if(q.n)z.perimeter+=2.L*q.n*(u-x);
-      add(add,0,0,y.size()-(K>=0));
-      if constexpr(K==2)z.perimeter+=fabs(q.len-w);
-      x=u;
-    }
-  }
-  if constexpr(K<=0)return h;
-  else return z;
+ }
+ if constexpr(K<=0)return h;
+ else return z;
 }
 }
 inline int maximum_rectangle_overlap(const Vec<BoundingBoxR>&b){return detail::rect_sweep<-1>(b);}
