@@ -211,7 +211,34 @@ static void overlap() {
     measure("concentric 240", [&]{return feasible(240,0);});
 }
 
+static void circles() {
+    std::mt19937 rng(834);
+    std::vector<CircleR> c;
+    // Compare the areas to six decimal places, including the input copy.
+    auto area = [&]{return llround(circle_union_area(c)*1e6L);};
+    for (int i=0; i<1200; ++i) c.push_back({{Real(rng()%100000),Real(rng()%100000)},1});
+    measure("disjoint 1200",area);
+    for (int i=0; i<1200; ++i) c[i]={{0,Real(i)},0.75L};
+    measure("vertical 1200",area);
+    for (int i=0; i<1200; ++i) c[i]={{Real(i%40),Real(i/40)},0.6L};
+    measure("grid 1200",area);
+    c.resize(240);
+    for (auto& a:c) a={{Real(rng()%1000),Real(rng()%1000)},500};
+    measure("dense equal 240",area);
+    for (auto& a:c) a.radius=Real(100+rng()%500);
+    measure("dense mixed 240",area);
+    c.resize(1200);
+    for (int i=0; i<1200; ++i) c[i]={{0,0},Real(i+1)};
+    measure("nested 1200",area);
+    c.assign(1200,{{1,2},5});
+    measure("identical 1200",area);
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--circles") {
+        circles();
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--overlap") {
         overlap();
         return 0;

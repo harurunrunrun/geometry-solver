@@ -2509,14 +2509,65 @@ template<class P,class... E>Vec<P> minkowski(Vec<P>&a,Vec<P>&b,E...eps){
 inline Vec<PtI> minkowski_sum_convex(Vec<PtI>a,Vec<PtI>b){return detail::minkowski(a,b);}
 inline Vec<PtR> minkowski_sum_convex(Vec<PtR>a,Vec<PtR>b,Real eps=1e-12L){return detail::minkowski(a,b,eps);}
 
-inline Real circle_union_area(Vec<CircleR>c,Real eps=1e-12L){const Real pi=std::acos(Real(-1));Real ans=0;for(size_t i=0;i<c.size();++i){if(c[i].radius<=0)continue;bool hidden=false;for(size_t j=0;
-j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center);if(d+c[i].radius<=c[j].radius+eps*(1+d+c[i].radius+c[j].radius)&&(c[j].radius>c[i].radius+eps||j<i)){hidden=true;break;}}if(hidden)continue;Vec<std::pair<Real,Real>>seg;
-for(size_t j=0;j<c.size();++j)if(i!=j){Real d=distance(c[i].center,c[j].center),r=c[i].radius,R=c[j].radius;if(d>=r+R-eps||d+R<=r+eps||d<=eps)continue;Real x=(d*d+r*r-R*R)/(2*d*r);x=std::max<Real>(-1,std::min<Real>(1,x));
-Real da=std::acos(x),m=std::atan2(c[j].center.y-c[i].center.y,c[j].center.x-c[i].center.x);Real l=m-da,h=m+da;while(l<0){l+=2*pi;h+=2*pi;}while(l>=2*pi){l-=2*pi;h-=2*pi;}if(h<=2*pi)seg.push_back({l,h});else{seg.push_back({l,2*pi});
-seg.push_back({0,h-2*pi});}}std::sort(seg.begin(),seg.end());Vec<std::pair<Real,Real>>u;for(auto z:seg){if(u.empty()||z.first>u.back().second+eps)u.push_back(z);else u.back().second=std::max(u.back().second,z.second);}Real at=0;
-auto add_arc=[&](Real l,Real h){if(h<=l)return;PtR p1=c[i].center+PtR{std::cos(l),std::sin(l)}*c[i].radius,p2=c[i].center+PtR{std::cos(h),std::sin(h)}*c[i].radius;ans+=(cross(c[i].center,p2-p1)+c[i].radius*c[i].radius*(h-l))/2;};
-for(auto z:u){add_arc(at,z.first);at=std::max(at,z.second);}add_arc(at,2*pi);}
-return fabs(ans);}
+struct CircleUnionMeasure{Real area{},perimeter{};};
+inline CircleUnionMeasure circle_union_measure(Vec<CircleR>c,Real eps=1e-12L){
+  Real tau=2*acosl(-1),M=0,A=0,L=0;
+  BoundingBoxR B;
+  for(auto q:c){M=std::max(M,q.radius);B.add(q.center);}
+  if(!B.width()&&!B.height())return{tau*M*M/2,tau*M};
+  if(B.height()>B.width())for(auto&q:c)std::swap(q.center.x,q.center.y);
+  auto less=[](auto&a,auto&b){
+    return a.center.x==b.center.x?a.radius>b.radius:a.center.x<b.center.x;
+  };
+  if(!std::is_sorted(c.begin(),c.end(),less))std::sort(c.begin(),c.end(),less);
+  I64 n=c.size();
+  Vec<char>vis(n);Vec<I64>todo;
+  Vec<std::pair<Real,Real>>e;
+  for(I64 k=0;k<n;++k)if(!vis[k]){
+    todo.push_back(k);vis[k]=1;
+    auto visit=[&](I64 i){
+      PtR p=c[i].center;Real r=c[i].radius;if(r<=0)return;
+      e.clear();Real u=tau/2,w=u;
+      auto add=[&](Real l,Real h){
+        if(l>w||h<u)e.emplace_back(l,h);
+        else{u=std::min(u,l);w=std::max(w,h);}
+      };
+      for(I64 s:{-1,1})for(I64 j=i+s;j>=0&&j<n;j+=s){
+        PtR v=c[j].center-p;Real R=c[j].radius;
+        if(fabs(v.x)>r+M)break;
+        if(R<=0||fabs(v.y)>=r+R)continue;
+        Real d=hypotl(v.x,v.y);if(d>=r+R)continue;
+        if(!vis[j]){vis[j]=1;todo.push_back(j);}
+        if(d<=fabs(R-r)+eps*(r+R)){
+          if(R>r||(R==r&&j<i))return;
+          continue;
+        }
+        Real x=d,y=r;if(x<y)std::swap(x,y);
+        Real a=atan2l(v.y,v.x),b=acosl(std::clamp((y/x+(x-R)/y*(1+R/x))/2,-1.L,1.L));
+        Real l=a-b,h=a+b;if(l<0){l+=tau;h+=tau;}
+        if(h>tau){add(0,h-tau);h=tau;}
+        add(l,h);if(!u&&w==tau)return;
+      }
+      if(!e.size()&&u==w){A+=tau*r*r;L+=tau*r;return;}
+      if(u<w)e.emplace_back(u,w);
+      p=p-c[k].center;
+      e.emplace_back(tau,tau);
+      std::sort(e.begin(),e.end());
+      Real t=0;
+      for(auto [l,h]:e){
+        if(l>t+eps){
+          L+=r*(l-t);
+          A+=r*(r*(l-t)+p.x*(sinl(l)-sinl(t))+p.y*(cosl(t)-cosl(l)));
+        }
+        t=std::max(t,h);
+      }
+    };
+    while(!todo.empty()){I64 i=todo.back();todo.pop_back();visit(i);}
+  }
+  return{fabs(A)/2,L};
+}
+inline Real circle_union_area(Vec<CircleR>c,Real e=1e-12L){return circle_union_measure(std::move(c),e).area;}
+inline Real circle_union_perimeter(Vec<CircleR>c,Real e=1e-12L){return circle_union_measure(std::move(c),e).perimeter;}
 
 inline Vec<int> convex_layer_depths(const Vec<PtI>&p){
   auto a=detail::sites(p);
@@ -2690,11 +2741,11 @@ bool contains(PtI p)const{return below(up,p,true)&&below(down,p,false);}
 size_t upper_size()const{return up.size();}
 size_t lower_size()const{return down.size();}};
 
-inline bool rectangle_fits_in_rectangle(Real outer_width,Real outer_height,Real inner_width,Real inner_height,bool strict=false){if(outer_width<outer_height)std::swap(outer_width,outer_height);
-if(inner_width<inner_height)std::swap(inner_width,inner_height);Real e=1e-14L*(1+outer_width+outer_height+inner_width+inner_height);auto le=[&](Real x,Real y){return strict?x<y-e:x<=y+e;};
-if(le(inner_width,outer_width)&&le(inner_height,outer_height))return true;if(inner_width*inner_width+inner_height*inner_height>outer_width*outer_width+outer_height*outer_height+e)return false;Real l=0,r=acosl(-1)/2;
-for(int k=0;k<120;++k){Real m1=(2*l+r)/3,m2=(l+2*r)/3;auto f=[&](Real t){return std::max((inner_width*cosl(t)+inner_height*sinl(t))/outer_width,(inner_width*sinl(t)+inner_height*cosl(t))/outer_height);};if(f(m1)<f(m2))r=m2;else l=m1;}
-Real t=(l+r)/2,w=inner_width*cosl(t)+inner_height*sinl(t),h=inner_width*sinl(t)+inner_height*cosl(t);return le(w,outer_width)&&le(h,outer_height);}
+inline bool rectangle_fits_in_rectangle(Real ow,Real oh,Real iw,Real ih,bool strict=false){if(ow<oh)std::swap(ow,oh);
+if(iw<ih)std::swap(iw,ih);Real e=1e-14L*(1+ow+oh+iw+ih);auto le=[&](Real x,Real y){return strict?x<y-e:x<=y+e;};
+if(le(iw,ow)&&le(ih,oh))return true;if(iw*iw+ih*ih>ow*ow+oh*oh+e)return false;Real l=0,r=acosl(-1)/2;
+for(int k=0;k<120;++k){Real m1=(2*l+r)/3,m2=(l+2*r)/3;auto f=[&](Real t){return std::max((iw*cosl(t)+ih*sinl(t))/ow,(iw*sinl(t)+ih*cosl(t))/oh);};if(f(m1)<f(m2))r=m2;else l=m1;}
+Real t=(l+r)/2,w=iw*cosl(t)+ih*sinl(t),h=iw*sinl(t)+ih*cosl(t);return le(w,ow)&&le(h,oh);}
 inline I64 farthest_manhattan_distance(const Vec<Vec<I64>>&points){if(points.empty())return 0;int d=(int)points[0].size();if(d>=63)throw std::invalid_argument("dimension");
 for(auto&p:points)if((int)p.size()!=d)throw std::invalid_argument("dimension");I64 ans=0;for(uint64_t m=0;m<(1ull<<d);++m){I128 lo=0,hi=0;bool first=true;for(auto&p:points){I128 z=0;for(int j=0;j<d;++j)z+=(m>>j&1)?p[j]:-(I128)p[j];
 if(first)lo=hi=z,first=false;else lo=std::min(lo,z),hi=std::max(hi,z);}I128 q=hi-lo;if(q>Lim<I64>::max())throw std::overflow_error("manhattan");ans=std::max(ans,(I64)q);}return ans;}
@@ -2829,11 +2880,11 @@ inline Vec<Real> nearest_site_direction_probabilities(const Vec<PtI>&p){
   }
   return r;
 }
-inline Real right_circular_cone_volume(Real radius,Real height){return acosl(-1)*radius*radius*height/3;}
-inline Real right_circular_cone_volume_prefix(Real base_x,Real radius,Real height,Real x){if(height<=0||radius<0)return Lim<Real>::quiet_NaN();if(x<=base_x)return 0;if(x>=base_x+height)return right_circular_cone_volume(radius,height);
-Real u=(x-base_x)/height;return right_circular_cone_volume(radius,height)*(1-(1-u)*(1-u)*(1-u));}
-inline Real right_circular_cone_volume_between(Real base_x,Real radius,Real height,Real left,Real right){if(left>right)std::swap(left,right);
-return right_circular_cone_volume_prefix(base_x,radius,height,right)-right_circular_cone_volume_prefix(base_x,radius,height,left);}
+inline Real right_circular_cone_volume(Real r,Real h){return acosl(-1)*r*r*h/3;}
+inline Real right_circular_cone_volume_prefix(Real x0,Real r,Real h,Real x){if(h<=0||r<0)return Lim<Real>::quiet_NaN();if(x<=x0)return 0;if(x>=x0+h)return right_circular_cone_volume(r,h);
+Real u=(x-x0)/h;return right_circular_cone_volume(r,h)*(1-(1-u)*(1-u)*(1-u));}
+inline Real right_circular_cone_volume_between(Real x0,Real r,Real h,Real left,Real right){if(left>right)std::swap(left,right);
+return right_circular_cone_volume_prefix(x0,r,h,right)-right_circular_cone_volume_prefix(x0,r,h,left);}
 inline Real triangle_area_from_sides(Real a,Real b,Real c){if(a<=0||b<=0||c<=0||a+b<=c||b+c<=a||c+a<=b)return Lim<Real>::quiet_NaN();Real s=(a+b+c)/2;return std::sqrt(std::max<Real>(0,s*(s-a)*(s-b)*(s-c)));}
 inline Real triangle_inradius_from_sides(Real a,Real b,Real c){Real A=triangle_area_from_sides(a,b,c);return std::isnan(A)?A:2*A/(a+b+c);}
 inline Real triangle_circumradius_from_sides(Real a,Real b,Real c){Real A=triangle_area_from_sides(a,b,c);return std::isnan(A)||A==0?Lim<Real>::quiet_NaN():a*b*c/(4*A);}
@@ -2981,37 +3032,37 @@ public:
   }
   I64 count_clockwise_inclusive(PtI a,PtI b)const{return count_counterclockwise_inclusive(b,a);}
 };
-inline IntersectionResult<PtR>segment_circle_intersection(const PtR&a,const PtR&b,const PtR&o,Real radius_squared,Real eps=1e-12L){PtR d=b-a;if(norm2(d)<=eps){Real z=norm2(a-o)-radius_squared;
-if(fabs(z)<=eps*(1+fabs(radius_squared)))return{Ik::One,a,a};return{Ik::None,{},{}};}auto q=line_circle_intersection(a,b,o,radius_squared,eps);if(q.kind==Ik::None||q.kind==Ik::Degenerate)return q;Vec<PtR>x;
+inline IntersectionResult<PtR>segment_circle_intersection(const PtR&a,const PtR&b,const PtR&o,Real r2,Real eps=1e-12L){PtR d=b-a;if(norm2(d)<=eps){Real z=norm2(a-o)-r2;
+if(fabs(z)<=eps*(1+fabs(r2)))return{Ik::One,a,a};return{Ik::None,{},{}};}auto q=line_circle_intersection(a,b,o,r2,eps);if(q.kind==Ik::None||q.kind==Ik::Degenerate)return q;Vec<PtR>x;
 auto add=[&](PtR p){Real t=dot(p-a,d)/norm2(d);if(t<-eps||t>1+eps)return;for(auto z:x)if(distance(z,p)<=eps*(1+length(d)))return;x.push_back(p);};add(q.first);if(q.kind==Ik::Two)add(q.second);if(x.empty())return{Ik::None,{},{}};
 if(x.size()==1)return{Ik::One,x[0],x[0]};return{Ik::Two,x[0],x[1]};}
 
-inline bool segment_intersects_convex_polygon_interior(const Vec<PtR>&polygon,const PtR&a,const PtR&b,Real eps=1e-12L){int n=(int)polygon.size();if(n<3)return false;
-if(point_in_convex_polygon(polygon,a,eps)==Loc::Inside||point_in_convex_polygon(polygon,b,eps)==Loc::Inside)return true;PtR d=b-a;Real lo=0,hi=1;for(int i=0;i<n;++i){PtR e=polygon[(i+1)%n]-polygon[i];Real f0=cross(e,a-polygon[i]),fd=cross(e,d);
-Real sc=eps*(1+length(e)*(1+length(a-polygon[i])+length(d)));if(fabs(fd)<=sc){if(f0<-sc)return false;continue;}Real t=-f0/fd;if(fd>0)lo=std::max(lo,t);else hi=std::min(hi,t);if(lo>hi+eps)return false;}lo=std::max(lo,Real(0));
-hi=std::min(hi,Real(1));if(hi-lo<=eps)return false;PtR m=a+d*((lo+hi)/2);return point_in_convex_polygon(polygon,m,eps)==Loc::Inside;}
-inline Vec<int>convex_polygon_visible_vertices_ccw(const Vec<PtR>&polygon,const PtR&p,Real eps=1e-12L){Vec<int>r;int n=(int)polygon.size();if(n<1)return r;if(n<3){for(int i=0;i<n;++i)r.push_back(i);return r;}
-if(point_in_convex_polygon(polygon,p,eps)!=Loc::Outside)return r;for(int i=0;i<n;++i){PtR u=polygon[i]-polygon[(i+n-1)%n],v=polygon[(i+1)%n]-polygon[i],w=p-polygon[i];Real a=cross(u,w),b=cross(v,w),sc=eps*(1+length(w)*(length(u)+length(v)));
+inline bool segment_intersects_convex_polygon_interior(const Vec<PtR>&poly,const PtR&a,const PtR&b,Real eps=1e-12L){int n=(int)poly.size();if(n<3)return false;
+if(point_in_convex_polygon(poly,a,eps)==Loc::Inside||point_in_convex_polygon(poly,b,eps)==Loc::Inside)return true;PtR d=b-a;Real lo=0,hi=1;for(int i=0;i<n;++i){PtR e=poly[(i+1)%n]-poly[i];Real f0=cross(e,a-poly[i]),fd=cross(e,d);
+Real sc=eps*(1+length(e)*(1+length(a-poly[i])+length(d)));if(fabs(fd)<=sc){if(f0<-sc)return false;continue;}Real t=-f0/fd;if(fd>0)lo=std::max(lo,t);else hi=std::min(hi,t);if(lo>hi+eps)return false;}lo=std::max(lo,Real(0));
+hi=std::min(hi,Real(1));if(hi-lo<=eps)return false;PtR m=a+d*((lo+hi)/2);return point_in_convex_polygon(poly,m,eps)==Loc::Inside;}
+inline Vec<int>convex_polygon_visible_vertices_ccw(const Vec<PtR>&poly,const PtR&p,Real eps=1e-12L){Vec<int>r;int n=(int)poly.size();if(n<1)return r;if(n<3){for(int i=0;i<n;++i)r.push_back(i);return r;}
+if(point_in_convex_polygon(poly,p,eps)!=Loc::Outside)return r;for(int i=0;i<n;++i){PtR u=poly[i]-poly[(i+n-1)%n],v=poly[(i+1)%n]-poly[i],w=p-poly[i];Real a=cross(u,w),b=cross(v,w),sc=eps*(1+length(w)*(length(u)+length(v)));
 if(a<=sc||b<=sc)r.push_back(i);}return r;}
 struct ConvexObstaclePathResult{Real distance{Lim<Real>::quiet_NaN()};Vec<PtR>path;bool direct{false};};
-inline ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(const Vec<PtR>&polygon,const PtR&start,const PtR&target,Real eps=1e-12L){int n=(int)polygon.size();if(n<3)return{distance(start,target),{start,target},true};
-if(point_in_convex_polygon(polygon,start,eps)!=Loc::Outside||point_in_convex_polygon(polygon,target,eps)!=Loc::Outside)return{};int s=n,t=n+1,N=n+2;Vec<Vec<std::pair<int,Real>>>g(N);auto edge=[&](int a,int b,Real w){g[a].push_back({b,w});
-g[b].push_back({a,w});};for(int i=0;i<n;++i)edge(i,(i+1)%n,distance(polygon[i],polygon[(i+1)%n]));if(!segment_intersects_convex_polygon_interior(polygon,start,target,eps))edge(s,t,distance(start,target));
-for(int i:convex_polygon_visible_vertices_ccw(polygon,start,eps))edge(s,i,distance(start,polygon[i]));for(int i:convex_polygon_visible_vertices_ccw(polygon,target,eps))edge(t,i,distance(target,polygon[i]));Vec<Real>d(N,Lim<Real>::infinity());
+inline ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(const Vec<PtR>&poly,const PtR&src,const PtR&dst,Real eps=1e-12L){int n=(int)poly.size();if(n<3)return{distance(src,dst),{src,dst},true};
+if(point_in_convex_polygon(poly,src,eps)!=Loc::Outside||point_in_convex_polygon(poly,dst,eps)!=Loc::Outside)return{};int s=n,t=n+1,N=n+2;Vec<Vec<std::pair<int,Real>>>g(N);auto edge=[&](int a,int b,Real w){g[a].push_back({b,w});
+g[b].push_back({a,w});};for(int i=0;i<n;++i)edge(i,(i+1)%n,distance(poly[i],poly[(i+1)%n]));if(!segment_intersects_convex_polygon_interior(poly,src,dst,eps))edge(s,t,distance(src,dst));
+for(int i:convex_polygon_visible_vertices_ccw(poly,src,eps))edge(s,i,distance(src,poly[i]));for(int i:convex_polygon_visible_vertices_ccw(poly,dst,eps))edge(t,i,distance(dst,poly[i]));Vec<Real>d(N,Lim<Real>::infinity());
 Vec<int>par(N,-1);using Q=std::pair<Real,int>;std::priority_queue<Q,Vec<Q>,std::greater<Q>>q;d[s]=0;q.push({0,s});while(!q.empty()){auto [du,u]=q.top();q.pop();if(du!=d[u])continue;for(auto [v,w]:g[u])if(d[v]>du+w){d[v]=du+w;par[v]=u;
-q.push({d[v],v});}}if(!std::isfinite(d[t]))return{};Vec<PtR>path;for(int u=t;u!=-1;u=par[u])path.push_back(u==s?start:u==t?target:polygon[u]);std::reverse(path.begin(),path.end());return{d[t],path,path.size()==2};}
+q.push({d[v],v});}}if(!std::isfinite(d[t]))return{};Vec<PtR>path;for(int u=t;u!=-1;u=par[u])path.push_back(u==s?src:u==t?dst:poly[u]);std::reverse(path.begin(),path.end());return{d[t],path,path.size()==2};}
 inline Real distance_between_convex_polygons(const Vec<PtR>&a,const Vec<PtR>&b,Real eps=1e-12L){
     Real d=signed_distance_between_convex_polygons(a,b);
     return d>eps?d:0;
 }
 inline Real maximum_nonvisible_observer_height(const Vec<PtI>&buildings){if(buildings.size()<2)return-1;for(size_t i=1;i<buildings.size();++i)if(buildings[i-1].x>=buildings[i].x)throw std::invalid_argument("x order");
 Real ans=-Lim<Real>::infinity();for(size_t i=1;i<buildings.size();++i){Real x0=buildings[i-1].x,y0=buildings[i-1].y,x1=buildings[i].x,y1=buildings[i].y;ans=std::max(ans,(y0*x1-y1*x0)/(x1-x0));}return ans<0?-1:ans;}
-inline Real maximum_equal_circle_radius_in_triangle(Real side_a,Real side_b,Real side_c){Real r=triangle_inradius_from_sides(side_a,side_b,side_c);if(std::isnan(r))return r;Real longest=std::max({side_a,side_b,side_c});
+inline Real maximum_equal_circle_radius_in_triangle(Real a,Real b,Real c){Real r=triangle_inradius_from_sides(a,b,c);if(std::isnan(r))return r;Real longest=std::max({a,b,c});
 return longest*r/(longest+2*r);}
 inline Real maximum_equal_circle_radius_in_triangle(const PtR&a,const PtR&b,const PtR&c){return maximum_equal_circle_radius_in_triangle(distance(b,c),distance(c,a),distance(a,b));}
-inline Opt<Real>circle_center_distance_for_intersection_area(Real radius_a,Real radius_b,Real area,int iterations=120){if(radius_a<0||radius_b<0||area<0)return nullopt;
-Real pi=acosl(-1),maximum=pi*std::min(radius_a,radius_b)*std::min(radius_a,radius_b),tol=1e-13L*(1+maximum);if(area>maximum+tol)return nullopt;if(area<=tol)return radius_a+radius_b;if(maximum-area<=tol)return fabs(radius_a-radius_b);
-Real lo=fabs(radius_a-radius_b),hi=radius_a+radius_b;for(int i=0;i<iterations;++i){Real m=(lo+hi)/2,z=circle_circle_intersection_area(CircleR{{0,0},radius_a},CircleR{{m,0},radius_b});if(z>area)lo=m;else hi=m;}return(lo+hi)/2;}
+inline Opt<Real>circle_center_distance_for_intersection_area(Real r,Real R,Real area,int iterations=120){if(r<0||R<0||area<0)return nullopt;
+Real pi=acosl(-1),maximum=pi*std::min(r,R)*std::min(r,R),tol=1e-13L*(1+maximum);if(area>maximum+tol)return nullopt;if(area<=tol)return r+R;if(maximum-area<=tol)return fabs(r-R);
+Real lo=fabs(r-R),hi=r+R;for(int i=0;i<iterations;++i){Real m=(lo+hi)/2,z=circle_circle_intersection_area(CircleR{{0,0},r},CircleR{{m,0},R});if(z>area)lo=m;else hi=m;}return(lo+hi)/2;}
 
 struct RectangleUnionMeasure{Real area{0},perimeter{0};};
 inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&rectangles){struct E{Real x,y1,y2;int delta;};Vec<E>e;Vec<Real>ys;
