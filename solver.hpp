@@ -2140,8 +2140,25 @@ template<class P>Vec<P> hull(Vec<P>p,bool keep,Real eps){
 inline Vec<PtI> convex_hull(Vec<PtI>p,bool keep=true){return detail::hull(std::move(p),keep,0);}
 inline Vec<PtR> convex_hull(Vec<PtR>p,bool keep=false,Real eps=1e-12L){return detail::hull(std::move(p),keep,eps);}
 inline void rotate_polygon_start_lowest(Vec<PtI>&p){if(p.empty())return;auto it=std::min_element(p.begin(),p.end(),[](auto&a,auto&b){return a.y<b.y||(a.y==b.y&&a.x<b.x);});std::rotate(p.begin(),it,p.end());}
-inline Real convex_diameter(const Vec<PtR>&p){int n=(int)p.size();if(n<2)return 0;if(n==2)return distance(p[0],p[1]);int j=1;Real ans=0;for(int i=0;i<n;++i){int ni=(i+1)%n;
-while(fabs(cross(p[ni]-p[i],p[(j+1)%n]-p[j]))>1e-18L&&cross(p[ni]-p[i],p[(j+1)%n]-p[j])>0)j=(j+1)%n;ans=std::max(ans,std::max(distance(p[i],p[j]),distance(p[ni],p[j])));}return ans;}
+struct DiameterPair{I64 first=-1,second=-1;Real distance=0;};
+inline DiameterPair convex_diameter_pair(const Vec<PtR>&p){
+  I64 n=p.size();
+  if(n<2)return{};
+  auto [a,b]=std::minmax_element(p.begin(),p.end(),[](PtR x,PtR y){return x.x==y.x?x.y<y.y:x.x<y.x;});
+  I64 l=a-p.begin(),h=b-p.begin(),i=l,j=h;
+  Real s=polygon_area2(p)<0?-1:1;
+  DiameterPair r{0,1};
+  for(I64 k=0;k<n;++k){
+    Real d=distance2(p[i],p[j]);
+    if(d>r.distance)r={std::min(i,j),std::max(i,j),d};
+    I64 x=i+1==n?0:i+1,y=j+1==n?0:j+1;
+    PtR v=p[y]-p[j];
+    if(j!=l&&(i==h||(!v.x&&!v.y)||s*cross(p[x]-p[i],v)>0))j=y;else i=x;
+  }
+  r.distance=sqrtl(r.distance);
+  return r;
+}
+inline Real convex_diameter(const Vec<PtR>&p){return convex_diameter_pair(p).distance;}
 inline Vec<PtR> convex_cut(const Vec<PtR>&p,const PtR&a,const PtR&b,Real eps=1e-12L){Vec<PtR>r;for(size_t i=0;i<p.size();++i){PtR x=p[i],y=p[(i+1)%p.size()];Real c1=cross(b-a,x-a),c2=cross(b-a,y-a);bool i1=c1>=-eps,i2=c2>=-eps;
 if(i1)r.push_back(x);if(i1!=i2){Real t=c1/(c1-c2);r.push_back(x+(y-x)*t);}}return r;}
 inline Vec<PtR> convex_polygon_intersection(Vec<PtR>a,const Vec<PtR>&b,Real eps=1e-12L){if(a.empty()||b.empty())return{};Real s=polygon_area2(b);for(size_t i=0;i<b.size()&&!a.empty();++i){PtR x=b[i],y=b[(i+1)%b.size()];
@@ -3168,20 +3185,41 @@ if(!on(x)){if(k!=Ik::Two||!on(y))return{};x=y;}
 else if(k==Ik::Two&&on(y)&&!(distance(x,y)<=eps*(1+length(d))))return q;
 return{Ik::One,x,x};}
 
-inline bool segment_intersects_convex_polygon_interior(const Vec<PtR>&poly,const PtR&a,const PtR&b,Real eps=1e-12L){int n=(int)poly.size();if(n<3)return false;
-if(point_in_convex_polygon(poly,a,eps)==Loc::Inside||point_in_convex_polygon(poly,b,eps)==Loc::Inside)return true;PtR d=b-a;Real lo=0,hi=1;for(int i=0;i<n;++i){PtR e=poly[(i+1)%n]-poly[i];Real f0=cross(e,a-poly[i]),fd=cross(e,d);
-Real sc=eps*(1+length(e)*(1+length(a-poly[i])+length(d)));if(fabs(fd)<=sc){if(f0<-sc)return false;continue;}Real t=-f0/fd;if(fd>0)lo=std::max(lo,t);else hi=std::min(hi,t);if(lo>hi+eps)return false;}lo=std::max(lo,Real(0));
-hi=std::min(hi,Real(1));if(hi-lo<=eps)return false;PtR m=a+d*((lo+hi)/2);return point_in_convex_polygon(poly,m,eps)==Loc::Inside;}
-inline Vec<int>convex_polygon_visible_vertices_ccw(const Vec<PtR>&poly,const PtR&p,Real eps=1e-12L){Vec<int>r;int n=(int)poly.size();if(n<1)return r;if(n<3){for(int i=0;i<n;++i)r.push_back(i);return r;}
-if(point_in_convex_polygon(poly,p,eps)!=Loc::Outside)return r;for(int i=0;i<n;++i){PtR u=poly[i]-poly[(i+n-1)%n],v=poly[(i+1)%n]-poly[i],w=p-poly[i];Real a=cross(u,w),b=cross(v,w),sc=eps*(1+length(w)*(length(u)+length(v)));
+inline bool segment_intersects_convex_polygon_interior(const Vec<PtR>&h,const PtR&a,const PtR&b,Real e0=1e-12L){int n=(int)h.size();if(n<3)return false;
+if(point_in_convex_polygon(h,a,e0)==Loc::Inside||point_in_convex_polygon(h,b,e0)==Loc::Inside)return true;PtR d=b-a;Real lo=0,hi=1;for(int i=0;i<n;++i){PtR e=h[(i+1)%n]-h[i];Real f0=cross(e,a-h[i]),fd=cross(e,d);
+Real sc=e0*(1+length(e)*(1+length(a-h[i])+length(d)));if(fabs(fd)<=sc){if(f0<-sc)return false;continue;}Real t=-f0/fd;if(fd>0)lo=std::max(lo,t);else hi=std::min(hi,t);if(lo>hi+e0)return false;}
+if(hi-lo<=e0)return false;PtR m=a+d*((lo+hi)/2);return point_in_convex_polygon(h,m,e0)==Loc::Inside;}
+inline Vec<int>convex_polygon_visible_vertices_ccw(const Vec<PtR>&h,const PtR&p,Real e0=1e-12L){Vec<int>r;int n=(int)h.size();if(n<3){for(int i=0;i<n;++i)r.push_back(i);return r;}
+if(point_in_convex_polygon(h,p,e0)!=Loc::Outside)return r;
+I64 m=n-(h[0].x==h.back().x&&h[0].y==h.back().y);
+for(int i=0;i<n;++i){PtR u=h[i]-h[(i+m-1)%m],v=h[(i+1)%m]-h[i],w=p-h[i];Real a=cross(u,w),b=cross(v,w),sc=e0*(1+length(w)*(length(u)+length(v)));
 if(a<=sc||b<=sc)r.push_back(i);}return r;}
 struct ConvexObstaclePathResult{Real distance{Lim<Real>::quiet_NaN()};Vec<PtR>path;bool direct{false};};
-inline ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(const Vec<PtR>&poly,const PtR&src,const PtR&dst,Real eps=1e-12L){int n=(int)poly.size();if(n<3)return{distance(src,dst),{src,dst},true};
-if(point_in_convex_polygon(poly,src,eps)!=Loc::Outside||point_in_convex_polygon(poly,dst,eps)!=Loc::Outside)return{};int s=n,t=n+1,N=n+2;Vec<Vec<std::pair<int,Real>>>g(N);auto edge=[&](int a,int b,Real w){g[a].push_back({b,w});
-g[b].push_back({a,w});};for(int i=0;i<n;++i)edge(i,(i+1)%n,distance(poly[i],poly[(i+1)%n]));if(!segment_intersects_convex_polygon_interior(poly,src,dst,eps))edge(s,t,distance(src,dst));
-for(int i:convex_polygon_visible_vertices_ccw(poly,src,eps))edge(s,i,distance(src,poly[i]));for(int i:convex_polygon_visible_vertices_ccw(poly,dst,eps))edge(t,i,distance(dst,poly[i]));Vec<Real>d(N,Lim<Real>::infinity());
-Vec<int>par(N,-1);using Q=std::pair<Real,int>;std::priority_queue<Q,Vec<Q>,std::greater<Q>>q;d[s]=0;q.push({0,s});while(!q.empty()){auto [du,u]=q.top();q.pop();if(du!=d[u])continue;for(auto [v,w]:g[u])if(d[v]>du+w){d[v]=du+w;par[v]=u;
-q.push({d[v],v});}}if(!std::isfinite(d[t]))return{};Vec<PtR>path;for(int u=t;u!=-1;u=par[u])path.push_back(u==s?src:u==t?dst:poly[u]);std::reverse(path.begin(),path.end());return{d[t],path,path.size()==2};}
+inline ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(const Vec<PtR>&p,const PtR&a,const PtR&b,Real e=1e-12L){
+  I64 n=p.size();
+  if(n>=3)for(auto x:{a,b})if(point_in_convex_polygon(p,x,e)!=Loc::Outside)return{};
+  if(n<3||!segment_intersects_convex_polygon_interior(p,a,b,e))return{distance(a,b),{a,b},true};
+  Real z=Lim<Real>::infinity();
+  Vec<Real>d(n,z);
+  Vec<int>par(n,-1);
+  for(int i:convex_polygon_visible_vertices_ccw(p,a,e))d[i]=distance(a,p[i]);
+  int k=std::min_element(d.begin(),d.end())-d.begin();
+  for(int s:{1,-1})for(int i=k,u=1;u<n;++u){
+    int j=(i+n+s)%n;
+    Real t=d[i]+distance(p[i],p[j]);
+    if(t<d[j])d[j]=t,par[j]=i;
+    i=j;
+  }
+  for(int i:convex_polygon_visible_vertices_ccw(p,b,e)){
+    Real t=d[i]+distance(b,p[i]);
+    if(t<z)z=t,k=i;
+  }
+  if(!std::isfinite(z))return{};
+  Vec<PtR>v{b};
+  for(;k>=0;k=par[k])v.push_back(p[k]);
+  v.push_back(a);std::reverse(v.begin(),v.end());
+  return{z,std::move(v)};
+}
 inline Real distance_between_convex_polygons(const Vec<PtR>&a,const Vec<PtR>&b,Real eps=1e-12L){
     Real d=signed_distance_between_convex_polygons(a,b);
     return d>eps?d:0;

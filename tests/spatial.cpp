@@ -296,7 +296,40 @@ static void polygon() {
     measure("outside integer", [&]{return int(point_in_polygon(q,{0,-1}));});
 }
 
+static void diameter() {
+    std::vector<PointR> p;
+    auto ring=[&](int n){
+        p.clear();
+        for(int i=0;i<n;++i){
+            Real a=2*acosl(-1)*i/n;
+            p.push_back({cosl(a),sinl(a)});
+        }
+    };
+    auto span=[&]{return llround(convex_diameter(p)*1e6L);};
+    ring(100000);
+    measure("diameter circle 100k",span);
+    for(auto& q:p)q.y*=2;
+    measure("diameter ellipse 100k",span);
+    for(int i=0;i<100000;++i){
+        Real x=(i-50000)/50000.L;
+        p[i]={x,x*x};
+    }
+    measure("diameter parabola 100k",span);
+    auto path=[&](Real y){
+        auto r=shortest_path_avoiding_convex_polygon(p,{-2,y},{2,y});
+        return llround(r.distance*1e9L);
+    };
+    ring(4096);
+    measure("direct 4096",[&]{return path(2);});
+    measure("detour 4096",[&]{return path(0.25L);});
+    ring(32768);
+    measure("direct 32768",[&]{return path(2);});
+    measure("detour 32768",[&]{return path(0.25L);});
+    measure("symmetric 32768",[&]{return path(0);});
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--diameter") { diameter(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--polygon") { polygon(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--clip") { clip(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--manhattan") { manhattan(); return 0; }

@@ -17,7 +17,7 @@ def measure(exe, *args):
 
 
 def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hulls=False, packing=False, overlap=False, circles=False,
-            manhattan=False, clip=False, polygon=False):
+            manhattan=False, clip=False, polygon=False, diameter=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -29,7 +29,8 @@ def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hul
     args = [name for name, enabled in (("--directions", directions), ("--hulls", hulls),
                                       ("--packing", packing), ("--overlap", overlap),
                                       ("--circles", circles), ("--manhattan", manhattan),
-                                      ("--clip", clip), ("--polygon", polygon)) if enabled]
+                                      ("--clip", clip), ("--polygon", polygon),
+                                      ("--diameter", diameter)) if enabled]
     source = root / "tests" / ("spatial.cpp" if spatial or args else "benchmark.cpp")
     if lattice:
         source = root / "tests/lattice_benchmark.cpp"
@@ -67,7 +68,8 @@ if __name__ == "__main__":
     group.add_argument("--manhattan", action="store_true", help="time L1 diameters")
     group.add_argument("--clip", action="store_true", help="time disk-polygon intersections")
     group.add_argument("--polygon", action="store_true", help="time polygon measurements and predicates")
+    group.add_argument("--diameter", action="store_true", help="time convex diameter and obstacle paths")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.directions, args.hulls,
-                args.packing, args.overlap, args.circles, args.manhattan, args.clip, args.polygon)
+                args.packing, args.overlap, args.circles, args.manhattan, args.clip, args.polygon, args.diameter)
