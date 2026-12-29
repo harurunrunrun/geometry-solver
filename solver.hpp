@@ -197,16 +197,16 @@ using Real=long double;struct IntegerOverflow:std::overflow_error{IntegerOverflo
 #if GS_USE_CPP_INT
 using Integer=boost::multiprecision::cpp_int;
 #else
-struct Ci{__int128_t value{0};Ci()=default;
-template<class T,class=std::enable_if_t<std::is_integral_v<T>>>Ci(T v):value(static_cast<__int128_t>(v)){}explicit operator __int128_t()const{return value;}
-static Ci from(__int128_t v){Ci r;r.value=v;return r;}
-friend Ci operator+(Ci a,Ci b){__int128_t r;if(__builtin_add_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
-friend Ci operator-(Ci a,Ci b){__int128_t r;if(__builtin_sub_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
-friend Ci operator*(Ci a,Ci b){__int128_t r;if(__builtin_mul_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
-friend Ci operator/(Ci a,Ci b){if(!b.value)throw std::domain_error("integer division by zero");constexpr __int128_t mn=-((__int128_t)(((U128)1)<<126))*2;if(a.value==mn&&b.value==-1)throw IntegerOverflow();return from(a.value/b.value);}
-friend Ci operator%(Ci a,Ci b){if(!b.value)throw std::domain_error("integer modulo by zero");constexpr __int128_t mn=-((__int128_t)(((U128)1)<<126))*2;if(a.value==mn&&b.value==-1)return from(0);return from(a.value%b.value);}
-friend Ci operator-(Ci a){__int128_t r;if(__builtin_sub_overflow((__int128_t)0,a.value,&r))throw IntegerOverflow();return from(r);}
-friend Ci operator<<(Ci a,int b){if(b<0||b>=127)throw IntegerOverflow();if(!a.value)return a;__int128_t r;if(__builtin_mul_overflow(a.value,(__int128_t)((U128)1<<b),&r))throw IntegerOverflow();return from(r);}
+struct Ci{I128 value{0};Ci()=default;
+template<class T,class=std::enable_if_t<std::is_integral_v<T>>>Ci(T v):value(static_cast<I128>(v)){}explicit operator I128()const{return value;}
+static Ci from(I128 v){Ci r;r.value=v;return r;}
+friend Ci operator+(Ci a,Ci b){I128 r;if(__builtin_add_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
+friend Ci operator-(Ci a,Ci b){I128 r;if(__builtin_sub_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
+friend Ci operator*(Ci a,Ci b){I128 r;if(__builtin_mul_overflow(a.value,b.value,&r))throw IntegerOverflow();return from(r);}
+friend Ci operator/(Ci a,Ci b){if(!b.value)throw std::domain_error("integer division by zero");if(a.value==Lim<I128>::min()&&b.value==-1)throw IntegerOverflow();return from(a.value/b.value);}
+friend Ci operator%(Ci a,Ci b){if(!b.value)throw std::domain_error("integer modulo by zero");if(a.value==Lim<I128>::min()&&b.value==-1)return from(0);return from(a.value%b.value);}
+friend Ci operator-(Ci a){I128 r;if(__builtin_sub_overflow((I128)0,a.value,&r))throw IntegerOverflow();return from(r);}
+friend Ci operator<<(Ci a,int b){if(b<0||b>=127)throw IntegerOverflow();if(!a.value)return a;I128 r;if(__builtin_mul_overflow(a.value,(I128)((U128)1<<b),&r))throw IntegerOverflow();return from(r);}
 friend Ci operator>>(Ci a,int b){if(b<0||b>=128)throw IntegerOverflow();return from(a.value>>b);}Ci&operator+=(Ci b){return*this=*this+b;}Ci&operator-=(Ci b){return*this=*this-b;}Ci&operator*=(Ci b){return*this=*this*b;}
 Ci&operator/=(Ci b){return*this=*this/b;}Ci&operator%=(Ci b){return*this=*this%b;}Ci&operator++(){return*this+=1;}Ci operator++(int){auto r=*this;++*this;return r;}Ci&operator--(){return*this-=1;}Ci operator--(int){auto r=*this;--*this;return r;
 }
@@ -224,7 +224,7 @@ inline Real integer_to_real(const Integer&x){
 #if GS_USE_CPP_INT
 return x.convert_to<Real>();
 #else
-return static_cast<Real>(static_cast<__int128_t>(x));
+return static_cast<Real>(static_cast<I128>(x));
 #endif
 }
 struct Rational{Integer num{0};Integer den{1};Rational()=default;Rational(I64 v):num(v),den(1){}Rational(Integer n,Integer d):num(std::move(n)),den(std::move(d)){normalize();}
@@ -266,7 +266,7 @@ inline std::string integer_to_string(const Integer&x){
 #if GS_USE_CPP_INT
 return x.convert_to<std::string>();
 #else
-if(x==0)return "0";__int128_t raw=static_cast<__int128_t>(x);bool neg=raw<0;U128 u=neg?(U128)(-(raw+1))+1:(U128)raw;std::string s;while(u>0){s.push_back(char('0'+u%10));u/=10;}if(neg)s.push_back('-');std::reverse(s.begin(),s.end());return s;
+if(x==0)return "0";I128 raw=static_cast<I128>(x);bool neg=raw<0;U128 u=neg?(U128)(-(raw+1))+1:(U128)raw;std::string s;while(u>0){s.push_back(char('0'+u%10));u/=10;}if(neg)s.push_back('-');std::reverse(s.begin(),s.end());return s;
 #endif
 }
 inline std::ostream&operator<<(std::ostream&os,const Rat&r){os<<integer_to_string(r.num);if(r.den!=1)os<<'/'<<integer_to_string(r.den);return os;}
@@ -2418,41 +2418,68 @@ return fabs(ans);}
 inline int convex_layers_count(Vec<PtI>p){int layers=0;while(p.size()>=3){auto h=convex_hull(p,true);if(h.size()<3)break;++layers;std::set<std::pair<I64,I64>>rm;for(auto q:h)rm.insert({q.x,q.y});Vec<PtI>n;n.reserve(p.size()-h.size());
 for(auto q:p)if(!rm.count({q.x,q.y}))n.push_back(q);p.swap(n);}return layers;}
 
+namespace detail{
+// CCW triangle, also for coordinate differences wider than I64.
+inline U128 area(PtI a,PtI b,PtI c){
+  return (U128(b.x)-a.x)*(U128(c.y)-a.y)-(U128(b.y)-a.y)*(U128(c.x)-a.x);
+}
+inline U128 peak(const Vec<PtI>&p,int i,int j,int&k,int end){
+  if(k<=j)k=j+1;
+  U128 a=area(p[i],p[j],p[k]);
+  while(k+1<end){
+    U128 b=area(p[i],p[j],p[k+1]);
+    if(b<=a)break;
+    ++k;a=b;
+  }
+  return a;
+}
+inline I128 checked_area(U128 x){
+  if(x>U128(Lim<I128>::max()))throw IntegerOverflow();
+  return x;
+}
+}
 inline I128 maximum_quadrilateral_area2(const Vec<PtI>&p){
-    // Triples are counterclockwise. Unsigned differences also handle the full I64 span.
-    auto area=[](PtI a,PtI b,PtI c){
-        return (U128(b.x)-a.x)*(U128(c.y)-a.y)-(U128(b.y)-a.y)*(U128(c.x)-a.x);
-    };
-    auto h=convex_hull(p,false);
-    int n=h.size();
-    U128 ans=0;
-    if(n<3)return 0;
-    // A triangular hull needs one additional nonvertex. Remove the smallest ear.
-    if(n==3){
-        U128 s=area(h[0],h[1],h[2]);
-        for(auto q:p){
-            U128 x=area(h[0],h[1],q),y=area(h[1],h[2],q),z=area(h[2],h[0],q);
-            if(std::max({x,y,z})<s)ans=std::max(ans,s-std::min({x,y,z}));
-        }
-        return ans;
+  using detail::area;
+  auto h=convex_hull(p,false);
+  int n=h.size();
+  if(n<3)return 0;
+  U128 ans=0;
+  if(n==3){
+    U128 s=area(h[0],h[1],h[2]);
+    for(auto q:p){
+      U128 a=area(h[0],h[1],q),b=area(h[1],h[2],q),c=area(h[2],h[0],q);
+      if(std::max({a,b,c})<s)ans=std::max(ans,s-std::min({a,b,c}));
     }
+  }else{
     h.reserve(2*h.size());
     for(int i=0;i<n;++i)h.push_back(h[i]);
-    // For each diagonal the two farthest vertices advance along opposite arcs.
+    // Optimal diagonals join antipodal pairs. As ij rotates, both supports advance.
+    int j=2,k=1,l=3;
     for(int i=0;i<n-2;++i){
-        int k=i+1,l=i+3;
-        for(int j=i+2;j<n&&j<i+n-1;++j){
-            auto left=[&](int t){return area(h[i],h[t],h[j]);};
-            auto right=[&](int t){return area(h[i],h[j],h[t]);};
-            while(k+1<j&&left(k+1)>=left(k))++k;
-            if(l<=j)l=j+1;
-            while(l+1<i+n&&right(l+1)>=right(l))++l;
-            ans=std::max(ans,left(k)+right(l));
-        }
+      j=std::max(j,i+2);
+      for(;;++j){
+        U128 x=detail::peak(h,j,i,k,j),y=detail::peak(h,i,j,l,i+n);
+        if(x+y<x)throw IntegerOverflow();
+        ans=std::max(ans,x+y);
+        if(j+1==n||area(h[i],h[i+1],h[j+1])<=area(h[i],h[i+1],h[j]))break;
+      }
     }
-    return ans;
+  }
+  return detail::checked_area(ans);
 }
-
+inline I128 maximum_triangle_area2(Vec<PtI>p){
+  p=convex_hull(std::move(p),false);
+  int n=p.size();
+  U128 ans=0;
+  // Handle the last vertex separately. Stop each row once its support reaches it.
+  using detail::peak;
+  for(int i=0,l=1,m=2;i<n-2;++i){
+    ans=std::max(ans,peak(p,n-1,i,l,n-1));
+    ans=std::max(ans,peak(p,i,i+1,m,n));
+    for(int j=i+2,k=m;k<n-1;++j)ans=std::max(ans,peak(p,i,j,k,n));
+  }
+  return detail::checked_area(ans);
+}
 inline I64 count_castle_quadruples(const Vec<PtI>&p){int n=(int)p.size();if(n<5)return 0;auto C3=[](I64 x){return x<3?0:x*(x-1)*(x-2)/6;};auto C4=[](I64 x){return x<4?0:x*(x-1)*(x-2)*(x-3)/24;};I64 total=0;for(int q=0;q<n;++q){Vec<PtI>v;
 v.reserve(n-1);for(int i=0;i<n;++i)if(i!=q)v.push_back(p[i]-p[q]);auto half=[](const PtI&a){return a.y>0||(a.y==0&&a.x>0);};std::sort(v.begin(),v.end(),[&](const PtI&a,const PtI&b){bool A=half(a),B=half(b);if(A!=B)return A>B;
 I128 z=(I128)a.x*b.y-(I128)a.y*b.x;if(z)return z>0;return (I128)a.x*a.x+(I128)a.y*a.y<(I128)b.x*b.x+(I128)b.y*b.y;});int m=v.size();v.insert(v.end(),v.begin(),v.end());I64 bad=0;int j=0;for(int i=0;i<m;++i){if(j<i+1)j=i+1;
@@ -2510,8 +2537,6 @@ inline bool convex_polygons_disjoint(const Vec<PtR>&a,const Vec<PtR>&b,bool allo
     Real d=signed_distance_between_convex_polygons(a,b);
     return allow_touch?d>=-eps:d>eps;
 }
-inline I128 maximum_triangle_area2(Vec<PtI>p){p=convex_hull(std::move(p),false);int n=(int)p.size();if(n<3)return 0;auto ar=[&](int i,int j,int k){I128 v=(I128)(p[j].x-p[i].x)*(p[k].y-p[i].y)-(I128)(p[j].y-p[i].y)*(p[k].x-p[i].x);
-return v<0?-v:v;};I128 ans=0;for(int i=0;i<n-2;++i){int k=i+2;for(int j=i+1;j<n-1;++j){if(k<=j)k=j+1;while(k+1<n&&ar(i,j,k+1)>ar(i,j,k))++k;ans=std::max(ans,ar(i,j,k));}}return ans;}
 inline Real minimum_regular_polygon_area_through_three_points(const PtR&a,const PtR&b,const PtR&c,int maximum_sides=1000,Real eps=1e-9L){CircleR o=circumcircle(a,b,c);if(o.radius<0)return Lim<Real>::quiet_NaN();const Real pi=acosl(-1);
 Arr<Real,3>t{atan2l(a.y-o.center.y,a.x-o.center.x),atan2l(b.y-o.center.y,b.x-o.center.x),atan2l(c.y-o.center.y,c.x-o.center.x)};for(auto&x:t)if(x<0)x+=2*pi;std::sort(t.begin(),t.end());Arr<Real,3>g{t[1]-t[0],t[2]-t[1],2*pi-t[2]+t[0]};
 for(int n=3;n<=maximum_sides;++n){Real u=2*pi/n;bool ok=true;for(Real x:g)if(fabs(x/u-std::round(x/u))>eps)ok=false;if(ok)return n*o.radius*o.radius*sinl(2*pi/n)/2;}return Lim<Real>::quiet_NaN();}

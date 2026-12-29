@@ -153,6 +153,12 @@ int main() {
     Integer h = Integer(1) << 300;
     assert(Rational(1, h * 3) + Rational(1, h * 6) == Rational(1, h * 2));
 #else
+    auto low = Integer::from(std::numeric_limits<I128>::min());
+    assert(low % -1 == 0);
+    try {
+        (void)(low / -1);
+        assert(false);
+    } catch (const IntegerOverflow&) {}
     try {
         auto big = Rational(Integer(1) << 126, 1);
         (void)(big + big);
