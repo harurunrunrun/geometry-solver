@@ -23,7 +23,80 @@ void measure(const char* label, F run) {
               << " us/case  checksum=" << std::setprecision(20) << check << std::endl;
 }
 
-int main() {
+static void directions() {
+    std::mt19937 rng(7123);
+    std::vector<PointI> pts;
+    std::vector<I64> weights;
+    std::vector<std::pair<PointI, PointI>> segments;
+    auto draw = [&] { return int(rng()%2000001) - 1000000; };
+    for (int i = 0; i < 50000; ++i) {
+        pts.push_back({draw(), draw()});
+        weights.push_back(1 + rng()%5000);
+        segments.push_back({pts.back(), {draw(), draw()}});
+    }
+    auto turns = [&](const std::vector<PointI>& a) {
+        I64 total = 0;
+        for (size_t i = 2; i < a.size(); ++i)
+            total += I64(i)*orient(a[i-2], a[i-1], a[i]);
+        return total;
+    };
+    measure("orientation 50k", [&] { return turns(pts); });
+    std::vector<PointI> large(pts.size());
+    std::uniform_int_distribution<I64> wide(std::numeric_limits<I64>::min(),std::numeric_limits<I64>::max());
+    for (auto& a : large) a = {wide(rng), wide(rng)};
+    measure("wide orientation 50k", [&] { return turns(large); });
+    measure("integer hull 50k", [&] { return convex_hull(pts, false).size(); });
+    PolarDirectionCounterI counter;
+    measure("polar build 50k", [&] {
+        counter.reset(pts);
+        return counter.distinct_direction_count();
+    });
+    measure("polar range 50k", [&] {
+        I64 sum = 0;
+        for (auto [a,b] : segments) sum += counter.count_counterclockwise_inclusive(a,b);
+        return sum;
+    });
+    measure("polar exact 50k", [&] {
+        I64 sum = 0;
+        for (auto a : pts) sum += counter.direction_weight(a);
+        return sum;
+    });
+    auto cover = [&] { return minimum_collinear_segment_cover(segments); };
+    measure("segment lines 50k", cover);
+    for (auto& [a,b] : segments) b.y = a.y = a.x%100;
+    measure("segment rows 50k", cover);
+    for (auto& [a,b] : segments) b.y = a.y = 0;
+    measure("one line 50k", cover);
+    auto sites = [&] {
+        auto prob = nearest_site_direction_probabilities(pts);
+        Real sum = 0;
+        for (size_t i = 0; i < prob.size(); ++i) sum += (i+1)*prob[i];
+        return sum;
+    };
+    measure("random sites 50k", sites);
+    pts.resize(400);
+    weights.resize(400);
+    measure("triangle types 400", [&] {
+        auto t = count_triangle_types(pts);
+        return t.acute + 3*t.obtuse + 5*t.right + 7*t.degenerate;
+    });
+    measure("maximum angle 400", [&] { return maximum_angle_radians(pts); });
+    auto line = [&] { return maximum_weight_on_line(pts, weights); };
+    measure("positive line 400", line);
+    for (int i = 0; i < 400; ++i) if (i%3 == 0) weights[i] = -weights[i];
+    measure("mixed line 400", line);
+    for (int i = 0; i < 400; ++i) pts[i] = {i, i%10};
+    measure("rays line 400", line);
+    pts.clear();
+    for (int i = 0; i < 20000; ++i) pts.push_back({i, i*i});
+    measure("sorted sites 20k", sites);
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--directions") {
+        directions();
+        return 0;
+    }
     std::mt19937 rng(1812);
     std::vector<PointR> pts;
     auto pair = [&] {

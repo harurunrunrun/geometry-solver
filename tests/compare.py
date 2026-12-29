@@ -8,15 +8,15 @@ import subprocess
 import tempfile
 
 
-def measure(exe):
+def measure(exe, *args):
     rows = {}
-    for line in subprocess.check_output([exe], text=True).splitlines():
+    for line in subprocess.check_output([exe, *args], text=True).splitlines():
         case, elapsed, checksum = line.split("  ")
         rows[case] = (float(elapsed.split()[0]), checksum)
     return rows
 
 
-def compare(base, mode, tmp, spatial=False, lattice=False):
+def compare(base, mode, tmp, spatial=False, lattice=False, directions=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -25,7 +25,7 @@ def compare(base, mode, tmp, spatial=False, lattice=False):
     compiler = shlex.split(os.environ.get("CXX", "g++"))
     flags = shlex.split(os.environ.get("CPPFLAGS", ""))
     flags += shlex.split(os.environ.get("CXXFLAGS", "-std=c++17 -O2"))
-    source = root / "tests" / ("spatial.cpp" if spatial else "benchmark.cpp")
+    source = root / "tests" / ("spatial.cpp" if spatial or directions else "benchmark.cpp")
     if lattice:
         source = root / "tests/lattice_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
@@ -34,11 +34,12 @@ def compare(base, mode, tmp, spatial=False, lattice=False):
             [*compiler, "-I", include, *flags, f"-DGS_USE_CPP_INT={mode}",
              source, "-o", exe], check=True
         )
+    args = ["--directions"] if directions else []
     samples = {}
     checksums = {}
     for trial in range(7):
         for i in ((0, 1) if trial % 2 == 0 else (1, 0)):
-            for case, (time, checksum) in measure(programs[i]).items():
+            for case, (time, checksum) in measure(programs[i], *args).items():
                 if checksums.setdefault(case, checksum) != checksum:
                     raise ValueError(f"checksum mismatch for {case}")
                 samples.setdefault(case, ([], []))[i].append(time)
@@ -54,6 +55,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--lattice", action="store_true", help="time lattice counts and distance bounds")
     group.add_argument("--spatial", action="store_true", help="time point sets, range queries and convex geometry")
+    group.add_argument("--directions", action="store_true", help="time angular queries and collinear groups")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.directions)

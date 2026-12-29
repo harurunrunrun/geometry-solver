@@ -35,6 +35,7 @@ int main() {
 - `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点、直線上の最近点対、長方形とマンハッタン距離の点数集計、長方形の和集合、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
+- `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合を比較する。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -763,15 +764,17 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `count_castle_quadruples(points)` | 各点を内部に含む4点組の総数を数える。一般位置を想定する。 |
 | `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
-| `maximum_weight_on_line(points, weights)` | 一直線上にある点の重み和の最大値を返す。空集合を許すため結果は0未満にならない。 |
-| `minimum_collinear_segment_cover(segments)` | 同一直線上で重なる線分を併合したときの最小線分数を返す。 |
+| `maximum_weight_on_line(points, weights)` | 一直線上の全点の重み和の最大値を返す。同一座標の重みは合算し、負の重みも含める。空集合を許し、結果の下限は0。答えが `long long` を超える場合は `IntegerOverflow`。 |
+| `minimum_collinear_segment_cover(segments)` | 同一直線上で重なるか端点が接する線分を併合したときの最小線分数を返す。長さ0の線分は無視する。 |
 | `farthest_manhattan_distance(points)` | 同じ次元の整数点集合について、最大L1距離を `O(N 2^d)` で返す。 |
 | `TriangleTypeCounts` | `acute`, `right`, `obtuse`, `degenerate` に三角形の個数を保持する。 |
 | `count_triangle_types(points)` | 整数点集合から選ぶ全三点組を鋭角・直角・鈍角・退化に分類する。計算量は `O(N^2 log N)`。 |
-| `maximum_angle_radians(points)` | 点集合から選ぶ三点で作れる最大角をラジアンで返す。整数点版と実数点版がある。 |
+| `maximum_angle_radians(points)` | 異なる位置の三点で作れる最大角をラジアンで返す。三点を選べない場合は0。整数点版と実数点版がある。 |
 | `maximum_angle_degrees(points)` | 上記を度数法で返す。 |
-| `nearest_site_direction_probabilities(points)` | 観測点を無限遠へ動かしたとき、各点が最近点になる方向の割合を返す。凸包内部の点は0。 |
+| `nearest_site_direction_probabilities(points)` | 観測点を無限遠へ動かしたとき、各点が最近点になる方向の割合を返す。凸包内部の点は0。同一座標の点が複数ある場合は、最初の添字にその方向の割合を割り当てる。 |
 | `similarity_scale_from_point_sets(a, b)` | 二点集合の重心からの最大距離の比を返す。 |
+
+`maximum_weight_on_line` は座標ごとに重みを合計し、合計が正の点を辞書順に始点として調べる。各始点では、後続の正の点とすべての負の点を傾きごとにまとめる。直線上で最初の正の点が始点のときに、その直線の合計が得られる。それ以降は正の重みだけが除かれるので過大評価しない。異なる座標が M 個、入力が N 点なら時間 `O(N log N + M² log M)`、追加空間 `O(M)`。
 
 KD木の二つの集計関数は重複点を別々に数える。部分木の外接矩形が検索領域に含まれる場合、添字を列挙せずに部分木の点数を加算する。最悪の問い合わせ時間は `O(N)`。木全体の外接矩形が検索領域に含まれる場合は `O(1)`。
 
@@ -889,7 +892,7 @@ void sort_by_polar_angle(std::vector<PointI>& directions);
 
 `normalize_direction` は零でない整数ベクトルを最大公約数で割り、向きを保った原始ベクトルへ直す。反対向きのベクトルは同一視しない。零ベクトルを渡した場合は零ベクトルを返す。
 
-`polar_angle_less` は正の x 軸から反時計回りに測った偏角で比較する。`atan2` を使わず、整数の外積で順序を決める。`sort_by_polar_angle` はこの順序で配列を整列する。
+`polar_angle_less` は正の x 軸から反時計回りに測った偏角で比較する。`atan2` を使わず、整数の外積で順序を決める。`sort_by_polar_angle` はこの順序で配列を整列する。零ベクトルは先頭に置く。
 
 ```cpp
 struct PolarDirectionCounterI {
@@ -898,13 +901,16 @@ struct PolarDirectionCounterI {
 
     long long total_weight() const;
     size_t distinct_direction_count() const;
+    std::optional<PointI> kth_direction(long long k) const;
     long long direction_weight(PointI direction) const;
     long long count_counterclockwise_inclusive(PointI from, PointI to) const;
     long long count_clockwise_inclusive(PointI from, PointI to) const;
 };
 ```
 
-同じ向きのベクトルをまとめ、偏角の円環区間に含まれる個数または重みを返す。区間の両端は含む。`from` と `to` が同じ向きなら、その方向だけを数え、一周分とはみなさない。重みは非負でなければならない。
+同じ向きのベクトルをまとめ、偏角の円環区間に含まれる個数または重みを返す。区間の両端は含む。`from` と `to` が同じ向きなら、その方向だけを数え、一周分とはみなさない。重みは非負でなければならない。零ベクトルと重み0は集計せず、合計が `long long` を超える場合は `IntegerOverflow` を送出する。
+
+`kth_direction(k)` は正の x 軸から反時計回りに、各方向を重みの回数だけ数えたときの第 k 番目の原始ベクトルを返す。順位は1から始まり、範囲外は `std::nullopt`。例えば方向 (4, 2) の重みが2、方向 (0, 1) の重みが1なら、1番目と2番目は (2, 1)、3番目は (0, 1) となる。
 
 構築は `O(N log N)`、各問い合わせは `O(log N)`。
 
