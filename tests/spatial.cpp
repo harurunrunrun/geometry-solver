@@ -187,7 +187,35 @@ static void packing() {
     measure("KD line disks 1k",counts);
 }
 
+static void overlap() {
+    std::mt19937 rng(733);
+    std::vector<PointR> p;
+    std::vector<Real> w;
+    for (int i=0; i<240; ++i) {
+        p.push_back({Real(rng()%1000),Real(rng()%1000)});
+        w.push_back(1 + Real(rng()%101)/100);
+    }
+    auto feasible = [&](int k, Real t){return weighted_distance_k_feasible(p,w,k,t);};
+    measure("sparse 240", [&]{return feasible(10,4);});
+    measure("dense no 240", [&]{return feasible(200,500);});
+    measure("dense yes 240", [&]{return feasible(100,700);});
+    measure("pair 240", [&]{return feasible(2,60);});
+    measure("all 240", [&]{return feasible(240,500);});
+    for (int n : {32,80}) {
+        std::vector<PointR> a(p.begin(),p.begin()+n);
+        std::vector<Real> b(w.begin(),w.begin()+n);
+        auto kth = [&]{return llround(minimum_kth_weighted_distance(a,b,n/2,50)*1e6L);};
+        measure(n==32?"minimum 32":"minimum 80",kth);
+    }
+    p.assign(240,{0,0});
+    measure("concentric 240", [&]{return feasible(240,0);});
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--overlap") {
+        overlap();
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--packing") {
         packing();
         return 0;

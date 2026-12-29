@@ -38,6 +38,7 @@ int main() {
 - `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合、三角形の分類、4点組による内部点の集計を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 944abe4 --hulls` は整数凸包、最近点になる方向の割合、凸包の層数を比較する。乱数、整列済み、64ビット全域、放物線、重複、共線、入れ子の正方形を含む。入力生成と事前の並べ替えは計測に含めない。
 - `python3 tests/compare.py 8a6e76b --packing` は等半径の円を置くための3点選択、KD木の再構築、円盤内の点数集計を比較する。3点選択は木の構築を含む。入力生成は計測に含めない。
+- `python3 tests/compare.py 4b0e583 --overlap` は重み付き距離の判定と二分探索を比較する。判定は240点、二分探索は32点と80点で50反復。判定結果は真偽値で比較し、最小時間は100万倍して整数に丸めた値を比較する。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -854,6 +855,7 @@ auto c = gs::count_castle_quadruples(p);                   // 1
 | `common_tangents(a, b, eps)` | 二円の共通接線を、各円上の接点の組で返す。 |
 | `circle_circle_intersection_area(a, b)` | 二円の共通部分面積。 |
 | `circle_polygon_intersection_area(circle, polygon)` | 円と多角形の共通部分面積。多角形は単純多角形を想定する。 |
+| `maximum_disk_overlap(circles)` | 平面上の1点を同時に含む閉円盤の最大個数を返す。円周上も含み、同じ円盤を別々に数える。半径0は1点とし、負の半径は無視する。 |
 | `circle_union_area(circles, eps)` | 複数円の和集合面積を返す。 |
 
 #### 二円共通部分面積から中心間距離を求める
@@ -1012,9 +1014,20 @@ Real axis_aligned_rectangle_union_perimeter(
 | `MovingPointDistanceResult` | 最短時刻 `time`、距離 `distance`、その時点の二点 `first`, `second` を保持する。 |
 | `minimum_distance_between_moving_points(a0, a1, b0, b1, start_time, end_time)` | 二点が各線分を同じ割合で等速移動するときの最短距離を返す。 |
 | `weighted_distance_k_feasible(points, coefficient, k, time, eps)` | ある点を選び、`coefficient[i] * distance` が `time` 以下となる点をK個以上含められるか判定する。係数は正であること。 |
-| `minimum_kth_weighted_distance(points, coefficient, k, iterations)` | 上記の最小時間を二分探索と円交点候補で求める。計算量は1回の判定につき `O(N^3)`。 |
+| `minimum_kth_weighted_distance(points, coefficient, k, iterations)` | 上記の最小時間を二分探索で近似する。係数が正でない場合、点数と係数の個数が異なる場合、または k が1から点数までの範囲外なら非数を返す。 |
 
-`minimum_kth_weighted_distance` は数値APIである。絶対・相対誤差を許す問題向けであり、`SolveStatus` を返す制約ソルバーの認証APIではない。
+各点を中心とし、半径を `(time + eps * (1 + time)) / coefficient[i]` とした閉円盤を考える。`weighted_distance_k_feasible` は、同時に k 個以上の円盤に含まれる点があれば真を返す。`eps` の既定値は `1e-11L`。二分探索にもこの許容誤差を使う。
+
+```cpp
+std::vector<gs::CircleR> disks{{{0,0},4}, {{6,0},2}, {{4,0},0}};
+int count = gs::maximum_disk_overlap(disks); // 3（接点 (4,0)）
+std::vector<gs::PointR> p{{0,0}, {6,0}};
+auto t = gs::minimum_kth_weighted_distance(p, {1,2}, 2); // 約4
+```
+
+`maximum_disk_overlap` と重み付き距離の判定では、各円の中心と円周を調べる。共通部分が空でなければ、その境界にはいずれかの円周上の点がある。半径0の円盤は中心を直接調べる。円周上では他の円盤に覆われる弧の端点を偏角順に並べ、同じ角度で始まる弧を先に数えて接点も含める。1回の判定は時間 `O(N² log N)`、追加空間 `O(N)`。
+
+いずれも有限の座標・半径・係数を想定した数値APIである。弧の端点には丸め誤差の余裕を設けるため、ほぼ接する円や桁の大きく異なる円では結果が変わることがある。`SolveStatus` による認証は行わない。
 
 #### 建物列の可視性
 

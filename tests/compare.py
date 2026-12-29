@@ -16,7 +16,7 @@ def measure(exe, *args):
     return rows
 
 
-def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hulls=False, packing=False):
+def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hulls=False, packing=False, overlap=False):
     root = Path(__file__).resolve().parents[1]
     revision = subprocess.check_output(
         ["git", "show", "--end-of-options", base + ":solver.hpp"], cwd=root
@@ -25,7 +25,9 @@ def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hul
     compiler = shlex.split(os.environ.get("CXX", "g++"))
     flags = shlex.split(os.environ.get("CPPFLAGS", ""))
     flags += shlex.split(os.environ.get("CXXFLAGS", "-std=c++17 -O2"))
-    source = root / "tests" / ("spatial.cpp" if spatial or directions or hulls or packing else "benchmark.cpp")
+    args = [name for name, enabled in (("--directions", directions), ("--hulls", hulls),
+                                      ("--packing", packing), ("--overlap", overlap)) if enabled]
+    source = root / "tests" / ("spatial.cpp" if spatial or args else "benchmark.cpp")
     if lattice:
         source = root / "tests/lattice_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
@@ -34,9 +36,6 @@ def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hul
             [*compiler, "-I", include, *flags, f"-DGS_USE_CPP_INT={mode}",
              source, "-o", exe], check=True
         )
-    args = ["--directions"] if directions else ["--hulls"] if hulls else []
-    if packing:
-        args = ["--packing"]
     samples = {}
     checksums = {}
     for trial in range(7):
@@ -60,6 +59,8 @@ if __name__ == "__main__":
     group.add_argument("--directions", action="store_true", help="time angular queries and collinear groups")
     group.add_argument("--hulls", action="store_true", help="time integer hulls and convex layers")
     group.add_argument("--packing", action="store_true", help="time three-center packing and KD queries")
+    group.add_argument("--overlap", action="store_true", help="time weighted disk feasibility and search")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.directions, args.hulls, args.packing)
+        compare(args.base, args.mode, Path(directory), args.spatial, args.lattice, args.directions, args.hulls,
+                args.packing, args.overlap)
