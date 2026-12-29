@@ -328,7 +328,40 @@ static void diameter() {
     measure("symmetric 32768",[&]{return path(0);});
 }
 
+static void unions() {
+    std::mt19937 rng(314159);
+    std::vector<BoundingBoxR> p;
+    auto run=[&](const char* label) {
+        measure(label,[&]{
+            auto m=axis_aligned_rectangle_union_measure(p);
+            return m.area+m.perimeter;
+        });
+    };
+    for(int i=0;i<20000;++i){
+        Real x=rng(),y=rng(),w=rng()%1000000000+1;
+        p.push_back({x,y,x+w,y+w,false});
+    }
+    run("squares 20k");
+    measure("area 20k",[&]{return axis_aligned_rectangle_union_area(p);});
+    measure("perimeter 20k",[&]{return axis_aligned_rectangle_union_perimeter(p);});
+    for(auto& a:p){
+        Real x=rng(),y=rng(),w=rng(),h=rng();
+        a={x,y,x+w,y+h,false};
+    }
+    run("dense 20k");
+    for(auto& a:p){
+        Real x=rng()%256,y=rng()%256;
+        a={x,y,x+1,y+1,false};
+    }
+    run("tiles 20k");
+    for(auto& a:p)a={0,0,1,1,false};
+    run("identical 20k");
+    for(int i=0;i<20000;++i)p[i]={Real(i),Real(-i),Real(i+1),Real(1-i),false};
+    run("staircase 20k");
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--unions") { unions(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--diameter") { diameter(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--polygon") { polygon(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--clip") { clip(); return 0; }

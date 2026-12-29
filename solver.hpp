@@ -1293,18 +1293,33 @@ Proof prove_same_distance(Pid a,Pid b,Pid c,Pid d)const{return f43(raw_dist2(a,b
 Proof prove_parallel(Pid a,Pid b,Pid c,Pid d)const{return prove_equal(cross_expr(a,b,c,d),0);}Proof prove_perpendicular(Pid a,Pid b,Pid c,Pid d)const{return prove_equal(dot_expr(a,b,c,d),0);}
 Proof prove_on_circle(Pid p,Pid center,const Rat&radius_squared)const{return prove_equal(dist2_expr(p,center),radius_squared);}Proof prove_left_of(Pid p,Pid a,Pid b)const{return prove_greater(cross_expr(a,b,a,p),0);}
 Proof prove_right_of(Pid p,Pid a,Pid b)const{return prove_less(cross_expr(a,b,a,p),0);}Proof prove_left_or_on(Pid p,Pid a,Pid b)const{return prove_greater_equal(cross_expr(a,b,a,p),0);}
-Proof prove_right_or_on(Pid p,Pid a,Pid b)const{return prove_less_equal(cross_expr(a,b,a,p),0);}Proof prove_on_segment(Pid p,Pid a,Pid b)const{auto collinear_result=prove_collinear(p,a,b);
-if(!collinear_result.value||!collinear_result.feasibility_certified)return collinear_result;auto range_result=prove_less_equal(dot_expr(a,p,b,p),0);if(!range_result.value)return range_result;Proof res;
-res.status=(collinear_result.status==St::ExactRational&&range_result.status==St::ExactRational)?St::ExactRational:St::DerivedValue;res.value=true;
-res.feasibility_certified=collinear_result.feasibility_certified&&range_result.feasibility_certified;return res;}Proof prove_on_ray(Pid p,Pid origin,Pid through)const{auto collinear_result=prove_collinear(origin,through,p);
-if(!collinear_result.value||!collinear_result.feasibility_certified)return collinear_result;auto direction_result=f43(raw_dot(origin,p,origin,through),1);if(!direction_result.value)return direction_result;Proof res;
-res.status=(collinear_result.status==St::ExactRational&&direction_result.status==St::ExactRational)?St::ExactRational:St::DerivedValue;res.value=true;
-res.feasibility_certified=collinear_result.feasibility_certified&&direction_result.feasibility_certified;return res;}Proof prove_acute_angle(Pid a,Pid vertex,Pid c)const{return f43(raw_dot(vertex,a,vertex,c),2);}
-Proof prove_obtuse_angle(Pid a,Pid vertex,Pid c)const{return f43(raw_dot(vertex,a,vertex,c)*Rat(-1),2);}Proof prove_same_direction(Pid a,Pid b,Pid c,Pid d)const{auto parallel_result=prove_parallel(a,b,c,d);
-if(!parallel_result.value||!parallel_result.feasibility_certified)return parallel_result;auto dot_result=f43(raw_dot(a,b,c,d),2);if(!dot_result.value)return dot_result;Proof res;res.status=St::ExactRational;res.value=true;
-res.feasibility_certified=parallel_result.feasibility_certified&&dot_result.feasibility_certified;return res;}Proof prove_opposite_direction(Pid a,Pid b,Pid c,Pid d)const{auto parallel_result=prove_parallel(a,b,c,d);
-if(!parallel_result.value||!parallel_result.feasibility_certified)return parallel_result;auto dot_result=f43(raw_dot(a,b,c,d)*Rat(-1),2);if(!dot_result.value)return dot_result;Proof res;res.status=St::ExactRational;res.value=true;
-res.feasibility_certified=parallel_result.feasibility_certified&&dot_result.feasibility_certified;return res;}
+Proof prove_right_or_on(Pid p,Pid a,Pid b)const{return prove_less_equal(cross_expr(a,b,a,p),0);}
+private:
+template<class F>static Proof combine_proofs(Proof a,F next,bool direction=false){
+  if(!a.value||!a.feasibility_certified)return a;
+  auto b=next();
+  if(!b.value)return b;
+  Proof r;
+  r.value=true;
+  r.status=direction||(a.status==St::ExactRational&&b.status==St::ExactRational)?St::ExactRational:St::DerivedValue;
+  r.feasibility_certified=b.feasibility_certified;
+  return r;
+}
+public:
+Proof prove_on_segment(Pid p,Pid a,Pid b)const{
+  return combine_proofs(prove_collinear(p,a,b),[&]{return prove_less_equal(dot_expr(a,p,b,p),0);});
+}
+Proof prove_on_ray(Pid p,Pid a,Pid b)const{
+  return combine_proofs(prove_collinear(a,b,p),[&]{return f43(raw_dot(a,p,a,b),1);});
+}
+Proof prove_acute_angle(Pid a,Pid vertex,Pid c)const{return f43(raw_dot(vertex,a,vertex,c),2);}
+Proof prove_obtuse_angle(Pid a,Pid vertex,Pid c)const{return f43(raw_dot(vertex,a,vertex,c)*Rat(-1),2);}
+Proof prove_same_direction(Pid a,Pid b,Pid c,Pid d)const{
+  return combine_proofs(prove_parallel(a,b,c,d),[&]{return f43(raw_dot(a,b,c,d),2);},true);
+}
+Proof prove_opposite_direction(Pid a,Pid b,Pid c,Pid d)const{
+  return combine_proofs(prove_parallel(a,b,c,d),[&]{return f43(raw_dot(a,b,c,d)*Rat(-1),2);},true);
+}
 Proof prove_inside_circle(Pid p,Pid center,const Rat&radius_squared)const{return f43(RawPolynomial::constant_poly(radius_squared)-raw_dist2(p,center),1);}
 Proof prove_outside_circle(Pid p,Pid center,const Rat&radius_squared)const{return f43(raw_dist2(p,center)-RawPolynomial::constant_poly(radius_squared),1);}
 int point_count()const noexcept{return ap;}
@@ -3233,24 +3248,83 @@ inline Opt<Real>circle_center_distance_for_intersection_area(Real r,Real R,Real 
 Real pi=acosl(-1),cap=pi*std::min(r,R)*std::min(r,R),tol=1e-13L*(1+cap);if(S>cap+tol)return nullopt;if(S<=tol)return r+R;if(cap-S<=tol)return fabs(r-R);
 Real lo=fabs(r-R),hi=r+R;for(int i=0;i<steps;++i){Real m=(lo+hi)/2,z=circle_circle_intersection_area(CircleR{{0,0},r},CircleR{{m,0},R});if(z>S)lo=m;else hi=m;}return(lo+hi)/2;}
 
-struct RectangleUnionMeasure{Real area{0},perimeter{0};};
-inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&boxes){struct E{Real x,y1,y2;int dX;};Vec<E>e;Vec<Real>ys;
-for(auto r:boxes)if(!r.empty&&r.min_x<r.max_x&&r.min_y<r.max_y){e.push_back({r.min_x,r.min_y,r.max_y,1});e.push_back({r.max_x,r.min_y,r.max_y,-1});ys.push_back(r.min_y);ys.push_back(r.max_y);}if(e.empty())return{};
-std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());std::sort(e.begin(),e.end(),[](const E&a,const E&b){return a.x<b.x||(a.x==b.x&&a.dX>b.dX);});int n=(int)ys.size()-1;Vec<int>cov(4*n);Vec<Real>len(4*n);
-Vec<int>cnt(4*n);Vec<char>lo(4*n),hi(4*n);auto pull=[&](int v,int l,int r){if(cov[v]){len[v]=ys[r]-ys[l];cnt[v]=1;lo[v]=hi[v]=1;}
-else if(r-l==1){len[v]=0;cnt[v]=0;lo[v]=hi[v]=0;}else{len[v]=len[v*2]+len[v*2+1];cnt[v]=cnt[v*2]+cnt[v*2+1]-(hi[v*2]&&lo[v*2+1]);lo[v]=lo[v*2];hi[v]=hi[v*2+1];}};
-auto add=[&](auto&self,int v,int l,int r,int ql,int qr,int d)->void{if(qr<=l||r<=ql)return;if(ql<=l&&r<=qr)cov[v]+=d;else{int m=(l+r)/2;self(self,v*2,l,m,ql,qr,d);self(self,v*2+1,m,r,ql,qr,d);}pull(v,l,r);};
-auto rank=[&](Real y){return std::lower_bound(ys.begin(),ys.end(),y)-ys.begin();};
-RectangleUnionMeasure out;Real x=e[0].x;
-for(auto a:e){
-    Real dx=a.x-x,before=len[1];x=a.x;
-    out.area+=before*dx;out.perimeter+=2*cnt[1]*dx;
-    add(add,1,0,n,rank(a.y1),rank(a.y2),a.dX);
-    out.perimeter+=fabs(len[1]-before);
+struct RectangleUnionMeasure{Real area{},perimeter{};};
+namespace detail{
+// -1 closed depth, 0 interior depth, 1 area, 2 area and perimeter
+template<int K>auto rect_sweep(const Vec<BoundingBoxR>&boxes){
+  struct E{Real x;int l,r,d;};
+  struct N{Real len;int c,n;bool l,r;};
+  struct D{int c,n;};
+  Vec<E>e;Vec<Real>y;
+  auto ok=[](auto&a){return !a.empty&&(K<0?a.min_x<=a.max_x&&a.min_y<=a.max_y:a.min_x<a.max_x&&a.min_y<a.max_y);};
+  for(auto&a:boxes)if(ok(a)){y.push_back(a.min_y);y.push_back(a.max_y);}
+  if(y.size()>Lim<int>::max())throw IntegerOverflow();
+  e.reserve(y.size());
+  std::sort(y.begin(),y.end());
+  y.erase(std::unique(y.begin(),y.end()),y.end());
+  for(auto&a:boxes)if(ok(a)){
+    int l=0,r=0;
+    for(int i=y.size();i;i/=2){
+      int k=i-i/2;
+      if(y[l+k-1]<a.min_y)l+=k;
+      if(y[r+k-1]<a.max_y)r+=k;
+    }
+    if constexpr(K<0)++r;
+    e.push_back({a.min_x,l,r,1});
+    e.push_back({a.max_x,l,r,-1});
+  }
+  std::sort(e.begin(),e.end(),[](auto&a,auto&b){return a.x==b.x?(K==0?a.d<b.d:a.d>b.d):a.x<b.x;});
+  Vec<std::conditional_t<(K<=0),D,N>>t(2*y.size());
+  RectangleUnionMeasure z;
+  Real x=0;
+  int h=0;
+  for(auto edge:e){
+    int a=edge.l,b=edge.r,d=edge.d;
+    Real u=edge.x;
+    auto add=[&](auto&f,size_t v,int l,int r)->void{
+      auto&q=t[v];
+      int m=l+(r-l)/2;
+      // Left subtree has 2*(m-l)-1 nodes.
+      size_t i=v+1,j=v+2u*(m-l);
+      if(a<=l&&r<=b)q.c+=d;
+      else{
+        if(a<m)f(f,i,l,m);
+        if(b>m)f(f,j,m,r);
+      }
+      if constexpr(K<=0)q.n=q.c+(r-l==1?0:std::max(t[i].n,t[j].n));
+      else if(q.c){
+        q.len=y[r]-y[l];
+        if constexpr(K==2)q.n=1,q.l=q.r=true;
+      }
+      else if(r-l==1)q={};
+      else{
+        auto&A=t[i];auto&B=t[j];
+        q.len=A.len+B.len;
+        if constexpr(K==2)q.n=A.n+B.n-(A.r&&B.l),q.l=A.l,q.r=B.r;
+      }
+    };
+    auto&q=t[0];
+    if constexpr(K<=0){
+      add(add,0,0,y.size()-(K>=0));
+      h=std::max(h,q.n);
+    }else{
+      Real w=q.len;
+      if(w)z.area+=w*(u-x);
+      if constexpr(K==2)if(q.n)z.perimeter+=2.L*q.n*(u-x);
+      add(add,0,0,y.size()-(K>=0));
+      if constexpr(K==2)z.perimeter+=fabs(q.len-w);
+      x=u;
+    }
+  }
+  if constexpr(K<=0)return h;
+  else return z;
 }
-return out;}
-inline Real axis_aligned_rectangle_union_area(const Vec<BoundingBoxR>&boxes){return axis_aligned_rectangle_union_measure(boxes).area;}
-inline Real axis_aligned_rectangle_union_perimeter(const Vec<BoundingBoxR>&boxes){return axis_aligned_rectangle_union_measure(boxes).perimeter;}
+}
+inline int maximum_rectangle_overlap(const Vec<BoundingBoxR>&b){return detail::rect_sweep<-1>(b);}
+inline int maximum_rectangle_interior_overlap(const Vec<BoundingBoxR>&b){return detail::rect_sweep<0>(b);}
+inline RectangleUnionMeasure axis_aligned_rectangle_union_measure(const Vec<BoundingBoxR>&b){return detail::rect_sweep<2>(b);}
+inline Real axis_aligned_rectangle_union_area(const Vec<BoundingBoxR>&b){return detail::rect_sweep<1>(b).area;}
+inline Real axis_aligned_rectangle_union_perimeter(const Vec<BoundingBoxR>&b){return detail::rect_sweep<2>(b).perimeter;}
 
 }
 #endif

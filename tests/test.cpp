@@ -628,6 +628,21 @@ static void mixed_products() {
     exact(s.query_value(s.cross_expr(d, b, a, c)), 0);
 }
 
+static void combined_proofs() {
+    for (int x=-1;x<=4;++x) for (int y=0;y<=1;++y) {
+        GeoSolver<> s;
+        auto a=s.point(0,0), b=s.point(3,0), p=s.point(x,y);
+        auto check=[](SolveResult<bool> r,bool expected) {
+            assert(r.value==expected && r.feasibility_certified);
+            if (expected) assert(r.status==St::ExactRational);
+        };
+        check(s.prove_on_segment(p,a,b),!y && x>=0 && x<=3);
+        check(s.prove_on_ray(p,a,b),!y && x>=0);
+        check(s.prove_same_direction(a,b,a,p),!y && x>0);
+        check(s.prove_opposite_direction(a,b,a,p),!y && x<0);
+    }
+}
+
 static void triangle_bounds() {
     GeoSolver<> s;
     auto a = s.point(0, 0), b = s.point(6, 0), c = s.point(0, 6);
@@ -641,6 +656,7 @@ static void triangle_bounds() {
 }
 
 int main() {
+    combined_proofs();
     triangle_bounds();
     directed_angles_and_inversion();
     mixed_products();

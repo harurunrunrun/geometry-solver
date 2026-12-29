@@ -43,6 +43,7 @@ int main() {
 - `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
 - `python3 tests/compare.py 48ab27b --clip` は円盤と多角形の共通部分面積6例、線分と円の交点計算1例を比較する。面積または弦長の合計を100万倍して整数に丸めた値を照合する。接点で旧版が誤る例は `tests/clip.cpp` で理論値と比較する。
 - `python3 tests/compare.py ea7901e --polygon` は放物線上の10万頂点からなる多角形で、符号付き二倍面積、重心、凸性、点の内外判定を比較する。重心は両座標の和を整数に丸めて照合する。入力生成を除く。
+- `python3 tests/compare.py d74d229 --unions` は各2万個の軸平行長方形で、和集合の面積と周長の同時計算、面積のみ、周長のみを比較する。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py dbb1ee2 --diameter` は10万頂点の凸多角形の直径と、4,096・32,768頂点の障害物に対する直進・迂回経路を比較する。固定幅整数版には `--mode 0` を付ける。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
@@ -1059,7 +1060,7 @@ struct PolarDirectionCounterI {
 
 最小幅、最小面積、最小周長の計算では、N 点から凸包を作り、回転キャリパー法で各辺に平行な外接矩形を調べる。凸包の頂点数を H とすると、凸包構築後は `O(H)`、全体では `O(N log N)`。空集合や1点では幅・高さともに 0、線分では高さが 0 となる。
 
-#### 軸平行長方形の和集合
+#### 軸平行長方形の和集合と最大重なり数
 
 ```cpp
 struct RectangleUnionMeasure {
@@ -1080,7 +1081,21 @@ Real axis_aligned_rectangle_union_perimeter(
 );
 ```
 
-空でない `BoundingBoxR` を軸平行長方形として扱い、和集合の面積と周長を求める。退化長方形は無視する。計算量は長方形数を `N` として `O(N log N)`。
+空でない `BoundingBoxR` を軸平行長方形として扱い、和集合の面積と周長を求める。退化長方形は無視する。面積だけを求める場合は `axis_aligned_rectangle_union_area` を使うと、周長用の連結成分の集計を省ける。
+
+```cpp
+std::vector<gs::BoundingBoxR> boxes{
+    {0,0,2,2,false}, {2,0,4,2,false}, {2,1,2,1,false}
+};
+int closed = gs::maximum_rectangle_overlap(boxes);          // 3
+int open = gs::maximum_rectangle_interior_overlap(boxes);   // 1
+```
+
+- `maximum_rectangle_overlap` は、境界も含めて同じ点を覆う長方形の個数の最大値を返す。辺や頂点での接触を数え、幅や高さが0の線分・点も含める。
+- `maximum_rectangle_interior_overlap` は内部だけを数える。共通部分の面積が正となる長方形の最大個数に等しい。退化長方形は無視する。
+- どちらも同一の長方形を別々に数え、対象がなければ0を返す。例の `false` は `empty` の値で、省略すると空の長方形になる。
+
+いずれも有限の座標を使い、`empty` が真のものと上下限が逆のものを除外する。座標の比較に許容誤差は設けない。x 座標が等しいとき、内部の重なりでは終了辺を先に、それ以外では開始辺を先に処理する。y 方向は境界を含める重なりでは座標自体を、他の処理では隣接する座標間の区間をセグメント木で管理する。長方形数を `N` として時間 `O(N log N)`、追加空間 `O(N)`。対象となる長方形の個数の2倍が `int` の上限を超えると `IntegerOverflow` を送出する。
 
 ### 17.9 移動、可視性、重み付き距離
 
