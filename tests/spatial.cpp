@@ -234,7 +234,24 @@ static void circles() {
     measure("identical 1200",area);
 }
 
+static void manhattan() {
+    std::mt19937 rng(422);
+    auto run = [&](const char* name, int n, int d, bool equal=false) {
+        std::vector<std::vector<long long>> p(n,std::vector<long long>(d));
+        for (auto& q:p) for (auto& x:q) x=equal ? 17 : int(rng()%200001)-100000;
+        measure(name,[&]{ return farthest_manhattan_distance(p); });
+    };
+    run("1D 100000",100000,1);
+    run("2D 100000",100000,2);
+    run("5D 10000",10000,5);
+    run("9D 1000",1000,9);
+    run("9D identical 1000",1000,9,true);
+    run("12D 96",96,12);
+    run("16D 6",6,16);
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--manhattan") { manhattan(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--circles") {
         circles();
         return 0;

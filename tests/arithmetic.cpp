@@ -147,6 +147,36 @@ static void constant_constraints() {
     assert(r->feasibility_certified && r->optimality_certified && !r->attained);
     assert(!f37<2>(x,{x,neg},{},x,2,true));
 #endif
+#if GS_ENABLE_ELLIPSOID_QUADRATIC_OPTIMIZATION && GS_ELLIPSOID_QUADRATIC_MAX_VARIABLES >= 2
+    // (x-2)^2 + (y+1)^2 and objectives with the same center.
+    P q;
+    q.q(0,0)=q.q(1,1)=1;
+    q.linear[0]=-4;
+    q.linear[1]=2;
+    q.constant=5;
+    auto point=q*Rat(-1), disk=point+pos;
+    auto exact=[](auto r,int dimension) {
+        assert(r && r->status==SolveStatus::ExactRational);
+        assert(r->value==7 && r->lower_bound==7 && r->upper_bound==7 && r->error_bound==0);
+        assert(r->attained && r->feasibility_certified && r->optimality_certified);
+        assert(r->candidate_count==1 && r->local_dimension==dimension);
+    };
+    for (bool minimize : {false,true}) {
+        auto objective=q*Rat(minimize?1:-1)+P::constant_poly(7);
+        exact(f37<2>(q,{},{},objective,2,minimize),0);
+        exact(f38<2>({point},{},objective,2,minimize),0);
+        auto empty=f38<2>({},{point},objective,2,minimize);
+        assert(empty && empty->status==SolveStatus::Infeasible && !empty->attained);
+        assert(empty->feasibility_certified && empty->optimality_certified);
+        assert(empty->candidate_count==0 && empty->local_dimension==-1);
+        exact(f38<2>({disk},{},objective,2,minimize),2);
+        exact(f38<2>({},{disk},objective,2,minimize),2);
+        auto open=f38<2>({},{disk},objective,2,!minimize);
+        assert(open && open->status==SolveStatus::OptimumNotAttained && !open->attained);
+        assert(open->feasibility_certified && open->optimality_certified);
+        assert(open->value==(minimize?8:6));
+    }
+#endif
 }
 
 static void derived_rows() {

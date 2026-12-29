@@ -40,6 +40,7 @@ int main() {
 - `python3 tests/compare.py 8a6e76b --packing` は等半径の円を置くための3点選択、KD木の再構築、円盤内の点数集計を比較する。3点選択は木の構築を含む。入力生成は計測に含めない。
 - `python3 tests/compare.py 4b0e583 --overlap` は重み付き距離の判定と二分探索を比較する。判定は240点、二分探索は32点と80点で50反復。判定結果は真偽値で比較し、最小時間は100万倍して整数に丸めた値を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 9eca7eb --circles` は円盤の和集合面積を比較する。分離、縦一列、格子、半径が同じ場合と異なる場合の密集、同心円、重複円の7例を使う。入力生成を除き、引数のコピーは含める。面積を100万倍して整数に丸めた値を比較する。
+- `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -786,7 +787,8 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
 | `maximum_weight_on_line(points, weights)` | 一直線上の全点の重み和の最大値を返す。同一座標の重みは合算し、負の重みも含める。空集合を許し、結果の下限は0。答えが `long long` を超える場合は `IntegerOverflow`。 |
 | `minimum_collinear_segment_cover(segments)` | 同一直線上で重なるか端点が接する線分を併合したときの最小線分数を返す。長さ0の線分は無視する。 |
-| `farthest_manhattan_distance(points)` | 同じ次元の整数点集合について、最大L1距離を `O(N 2^d)` で返す。 |
+| `farthest_manhattan_distance(points)` | 最大マンハッタン距離を `long long` で返す。従来どおり63次元以上は `std::invalid_argument`、距離が範囲外なら `std::overflow_error`。 |
+| `farthest_manhattan_pair(points)` | 最大マンハッタン距離と点対を `ManhattanPair` で返す。`first`, `second` は0始まりの添字、`distance` は `__int128`。63次元以上にも対応する。 |
 | `TriangleTypeCounts` | `acute`, `right`, `obtuse`, `degenerate` に三角形の個数を保持する。 |
 | `count_triangle_types(points)` | 整数点集合から選ぶ全三点組を鋭角・直角・鈍角・退化に分類する。計算量は `O(N^2 log N)`。 |
 | `maximum_angle_radians(points)` | 異なる位置の三点で作れる最大角をラジアンで返す。三点を選べない場合は0。整数点版と実数点版がある。 |
@@ -803,6 +805,20 @@ gs::KdTree2D tree({{0, 0}, {3, 4}, {3, 4}, {5, 5}});
 int box = tree.range_count(0, 3, 0, 4);   // 3
 int disk = tree.count_in_disk({0, 0}, 5); // 3
 ```
+
+#### マンハッタン距離が最大の点対
+
+```cpp
+std::vector<std::vector<long long>> p{{1,0}, {0,1}, {-1,0}, {0,-1}};
+auto r = gs::farthest_manhattan_pair(p);
+// r.first == 0, r.second == 1, r.distance == 2
+```
+
+同じ最大距離を与える点対が複数あるときは、元の添字を小さい順に並べた組が辞書順で最小のものを返す。点が2個未満なら両添字は −1、距離は0。点が2個以上ですべて同じ座標の場合や0次元の場合は添字が (0, 1) となる。次元の異なる点が混在すれば両関数とも `std::invalid_argument` を送出する。
+
+N 点、d 次元とする。各座標に符号を付けた和の最大値と最小値の差を求め、すべての符号パターンについて最大を取る。全符号を反転しても差は同じなので最後の符号を固定できる。残りの符号をグレイコード順にたどり、毎回1座標だけ符号を切り替える。変化分はその座標の2倍またはその負値であり、差や和は符号付き128ビット整数で計算する。
+
+d が正のとき、符号の走査は時間 `O(N(d + 2^d))`、追加空間 `O(2^d)`（符号ごとに最小値・最大値と添字を保存）。d が63以上、または `N d < 2^d` の場合は、時間 `O(N² d)`、追加空間 `O(1)` の全点対比較に切り替える。点数と次元がともに大きい場合は計算量に注意する。
 
 #### 等半径の円を置く3点の選択
 
