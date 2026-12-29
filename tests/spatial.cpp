@@ -149,6 +149,7 @@ static void hulls() {
     measure("nested squares 1200", layers);
 }
 
+#ifndef GS_BENCH_SKIP_PACKING
 static void packing() {
     std::mt19937 rng(51);
     std::vector<PointI> p(1000);
@@ -186,6 +187,7 @@ static void packing() {
     measure("KD build line 50k",build);
     measure("KD line disks 1k",counts);
 }
+#endif
 
 static void overlap() {
     std::mt19937 rng(733);
@@ -426,10 +428,12 @@ int main(int argc, char** argv) {
         overlap();
         return 0;
     }
+#ifndef GS_BENCH_SKIP_PACKING
     if (argc == 2 && std::string(argv[1]) == "--packing") {
         packing();
         return 0;
     }
+#endif
     if (argc == 2 && std::string(argv[1]) == "--hulls") {
         hulls();
         return 0;

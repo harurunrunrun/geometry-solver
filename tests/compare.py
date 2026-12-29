@@ -33,6 +33,9 @@ def compare(base, mode, tmp, spatial=False, lattice=False, directions=False, hul
                                       ("--diameter", diameter), ("--unions", unions),
                                       ("--crossings", crossings)) if enabled]
     source = root / "tests" / ("spatial.cpp" if spatial or args else "benchmark.cpp")
+    # Earlier revisions lack the KD counting APIs used only by --packing.
+    if source.name == "spatial.cpp" and not packing:
+        flags.append("-DGS_BENCH_SKIP_PACKING")
     if lattice:
         source = root / "tests/lattice_benchmark.cpp"
     programs = [tmp / "before", tmp / "after"]
