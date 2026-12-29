@@ -76,10 +76,13 @@ static void directions() {
     measure("random sites 50k", sites);
     pts.resize(400);
     weights.resize(400);
-    measure("triangle types 400", [&] {
+    auto types = [&] {
         auto t = count_triangle_types(pts);
         return t.acute + 3*t.obtuse + 5*t.right + 7*t.degenerate;
-    });
+    };
+    measure("triangle types 400", types);
+    auto castle = [&] { return count_castle_quadruples(pts); };
+    measure("castle random 400", castle);
     measure("maximum angle 400", [&] { return maximum_angle_radians(pts); });
     auto line = [&] { return maximum_weight_on_line(pts, weights); };
     measure("positive line 400", line);
@@ -87,6 +90,16 @@ static void directions() {
     measure("mixed line 400", line);
     for (int i = 0; i < 400; ++i) pts[i] = {i, i%10};
     measure("rays line 400", line);
+    // Use general position for comparisons with older castle implementations.
+    for (int i = 0; i < 400; ++i) pts[i] = {i, i*i};
+    measure("castle parabola 400", castle);
+    measure("triangle parabola 400", types);
+    for (int i = 0; i < 400; ++i) pts[i] = {i%20, i/20};
+    measure("triangle grid 400", types);
+    for (int i = 0; i < 400; ++i) pts[i] = {i, 0};
+    measure("triangle line 400", types);
+    for (int i = 0; i < 400; ++i) pts[i] = {i%100, 0};
+    measure("triangle repeats 400", types);
     pts.clear();
     for (int i = 0; i < 20000; ++i) pts.push_back({i, i*i});
     measure("sorted sites 20k", sites);

@@ -35,7 +35,7 @@ int main() {
 - `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点、直線上の最近点対、長方形とマンハッタン距離の点数集計、長方形の和集合、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
-- `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合を比較する。入力生成は計測に含めない。
+- `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合、三角形の分類、4点組による内部点の集計を比較する。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -761,7 +761,9 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `count_manhattan_segment_intersections(segments)` | 軸平行線分の水平・垂直交差数を走査線で数える。 |
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
 | `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。同距離なら添字の組が辞書順最小のものを返す。同一座標の点が複数組ある場合も同様。 |
-| `count_castle_quadruples(points)` | 各点を内部に含む4点組の総数を数える。一般位置を想定する。 |
+| `count_triangles_containing_point(points, q)` | 整数点 q を内部に含む三角形の個数を返す。 |
+| `count_quadruples_containing_point(points, q)` | 凸包の内部に整数点 q を含む4点組の個数を返す。凸包が三角形になる場合も含む。 |
+| `count_castle_quadruples(points)` | 各入力点を順番に除き、その点を凸包の内部に含む残りの4点組を数えて合計する。 |
 | `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
 | `maximum_weight_on_line(points, weights)` | 一直線上の全点の重み和の最大値を返す。同一座標の重みは合算し、負の重みも含める。空集合を許し、結果の下限は0。答えが `long long` を超える場合は `IntegerOverflow`。 |
@@ -784,7 +786,21 @@ int box = tree.range_count(0, 3, 0, 4);   // 3
 int disk = tree.count_in_disk({0, 0}, 5); // 3
 ```
 
-`count_triangle_types` は同一座標に複数の点がある場合も扱う。同一座標を二点以上含む組と、共線な三点組は `degenerate` に数える。
+#### 三角形の分類と内部点の集計
+
+点は `PointI` で指定する。組は順序を区別せず、同じ座標でも添字が異なれば別の点として数える。`count_triangle_types` は重複座標を含む組と共線な三点組を `degenerate` に数える。内部点の集計では辺上や頂点上の q を除き、面積0の凸包には内部点がないものとする。
+
+```cpp
+std::vector<gs::PointI> p{{-1,0}, {1,0}, {0,-1}, {0,1}};
+auto a = gs::count_triangles_containing_point(p, {0,0});   // 0（どの三角形でも辺上）
+auto b = gs::count_quadruples_containing_point(p, {0,0});  // 1
+p.push_back({0,0});
+auto c = gs::count_castle_quadruples(p);                   // 1
+```
+
+基準点から見た方向を直線ごとにまとめ、正反対の二方向の点数を別々に保持する。三角形の分類では直角を境に走査し、内積の符号と累積和で鋭角側と鈍角側を区別する。内部点の集計では、基準点から見た方向が一つの閉半円に収まる組を除く。正反対の二方向だけからなる組は半円の始点が二つあるため、重複を補正する。4点組では、基準点と同じ位置の点を一つ選び、残り三点の三角形が基準点を内部に含む場合も数える。
+
+入力 N 点のうち異なる位置を M 個とする。指定した q の集計は時間 `O(N log N)`、三角形の分類は `O(N log N + M² log M)`。`count_castle_quadruples` は入力全体の凸包境界を基準点から除外するので、内部にある異なる位置が H 個なら `O(N log N + HM log M)`。各個数の戻り値は `long long` で、範囲を超えると `std::overflow_error` を送出する。入力点数は `int` の最大値までとする。
 
 `minimum_kth_weighted_distance` とは異なり、この節の点集合アルゴリズムは、特記がない限り入力点そのものを対象とする。
 

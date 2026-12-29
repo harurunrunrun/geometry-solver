@@ -2263,21 +2263,21 @@ inline U128 disk(I64 cx,I64 cy,I64 r,I64 s,I64 w=0,I64 h=0,bool open=false){
     }
     return total;
 }
-inline I64 grid_count(U128 v){
+inline I64 count64(U128 v){
     if(v>Lim<I64>::max())throw std::overflow_error("count");
     return v;
 }
 }
 inline I64 count_lattice_rectangles_in_circle_scaled(I64 x,I64 y,I64 r,I64 w,I64 h,I64 s=10000){
     if(s>0&&w>=0&&h>=0&&I128(r)-w-h>=(I128(s)<<32))throw std::overflow_error("count");
-    return detail::grid_count(detail::disk(x,y,r,s,w,h));
+    return detail::count64(detail::disk(x,y,r,s,w,h));
 }
 inline I64 count_lattice_points_in_circle_scaled(I64 x,I64 y,I64 r,I64 s=10000){
     return count_lattice_rectangles_in_circle_scaled(x,y,r,0,0,s);
 }
 inline I64 count_lattice_points_in_annulus_scaled(I64 x,I64 y,I64 lo,I64 hi,I64 s=10000){
     if(lo<=0)return count_lattice_points_in_circle_scaled(x,y,hi,s);
-    return lo>hi?0:detail::grid_count(detail::disk(x,y,hi,s)-detail::disk(x,y,lo,s,0,0,true));
+    return lo>hi?0:detail::count64(detail::disk(x,y,hi,s)-detail::disk(x,y,lo,s,0,0,true));
 }
 inline I64 count_unit_squares_in_circle(I64 r){
     if(r<=0)return 0;
@@ -2492,11 +2492,6 @@ inline I128 maximum_triangle_area2(Vec<PtI>p){
   }
   return detail::checked_area(ans);
 }
-inline I64 count_castle_quadruples(const Vec<PtI>&p){int n=(int)p.size();if(n<5)return 0;auto C3=[](I64 x){return x<3?0:x*(x-1)*(x-2)/6;};auto C4=[](I64 x){return x<4?0:x*(x-1)*(x-2)*(x-3)/24;};I64 total=0;for(int q=0;q<n;++q){Vec<PtI>v;
-v.reserve(n-1);for(int i=0;i<n;++i)if(i!=q)v.push_back(p[i]-p[q]);auto half=[](const PtI&a){return a.y>0||(a.y==0&&a.x>0);};std::sort(v.begin(),v.end(),[&](const PtI&a,const PtI&b){bool A=half(a),B=half(b);if(A!=B)return A>B;
-I128 z=(I128)a.x*b.y-(I128)a.y*b.x;if(z)return z>0;return (I128)a.x*a.x+(I128)a.y*a.y<(I128)b.x*b.x+(I128)b.y*b.y;});int m=v.size();v.insert(v.end(),v.begin(),v.end());I64 bad=0;int j=0;for(int i=0;i<m;++i){if(j<i+1)j=i+1;
-while(j<i+m&&(I128)v[i].x*v[j].y-(I128)v[i].y*v[j].x>0)++j;bad+=C3(j-i-1);}total+=C4(m)-bad;}return total;}
-
 inline U64 maximum_bottleneck_triangle_distance2(const Vec<PtI>&p){int n=(int)p.size();if(n<3)return 0;
 struct E{U64 d;uint32_t a,b;};Vec<E>e;e.reserve((size_t)n*(n-1)/2);for(int i=0;i<n;++i)for(int j=i+1;j<n;++j){I128 dx=(I128)p[i].x-p[j].x,dy=(I128)p[i].y-p[j].y;U128 z=(U128)(dx*dx+dy*dy);e.push_back({(U64)z,(uint32_t)i,(uint32_t)j});}
 std::sort(e.begin(),e.end(),[](const E&x,const E&y){return x.d>y.d;});int w=(n+63)/64;Vec<uint64_t>g((size_t)n*w);for(auto x:e){uint64_t*ga=&g[(size_t)x.a*w],*gb=&g[(size_t)x.b*w];for(int k=0;k<w;++k)if(ga[k]&gb[k])return x.d;
@@ -2610,53 +2605,80 @@ for(int n=3;n<=maximum_sides;++n){Real u=2*pi/n;bool ok=true;for(Real x:g)if(fab
 
 
 struct TriangleTypeCounts{I64 acute{0},right{0},obtuse{0},degenerate{0};};
-inline TriangleTypeCounts count_triangle_types(const Vec<PtI>&input){
-    struct V{I128 x,y;I64 w;};
-    auto cr=[](const V&a,const V&b){return f4b(f4a(a.x,b.y),f4a(-a.y,b.x));};
-    auto dt=[](const V&a,const V&b){return f4b(f4a(a.x,b.x),f4a(a.y,b.y));};
-    auto half=[](const V&a){return a.y>0||(!a.y&&a.x>0);};
-    std::map<std::pair<I64,I64>,I64>freq;
-    for(auto p:input)++freq[{p.x,p.y}];
-    Vec<V>p,v;
-    I64 n=input.size();
-    auto triples=[](I128 x){return x*(x-1)*(x-2)/6;};
-    I128 deg=0,right=0,obtuse=0;
-    for(auto [q,w]:freq){
-        p.push_back({q.first,q.second,w});
-        deg+=triples(w)+I128(w)*(w-1)/2*(n-w);
+namespace detail{
+template<int K>auto radial(const Vec<PtI>&p,const PtI*Q=nullptr){
+  if(p.size()>Lim<int>::max())throw IntegerOverflow();
+  // w counts both rays on one line.
+  struct V{U64 x,y;bool neg;PtI w;};
+  auto less=[](const V&a,const V&b){
+    if(a.neg!=b.neg)return a.neg;
+    U128 x=U128(a.x)*b.y,y=U128(a.y)*b.x;
+    return a.neg?x<y:x>y;
+  };
+  auto dot=[](const V&a,const V&b){
+    U128 x=U128(a.x)*b.x,y=U128(a.y)*b.y;
+    return a.neg!=b.neg?(x>y)-(x<y):int(x||y);
+  };
+  std::map<std::pair<I64,I64>,I64>f;
+  for(auto q:p)++f[{q.x,q.y}];
+  std::vector u(f.begin(),f.end());
+  if(Q){std::pair k{Q->x,Q->y};f={{k,f[k]+1}};}
+  else if(K)for(auto q:convex_hull(p))f.erase({q.x,q.y});
+  Vec<V>v;
+  v.reserve(u.size());
+  Vec<PtI>s(u.size()+1);
+  auto c=[](I128 x){return x*(x-1)*(x-2)/6;};
+  I128 n=p.size()+(Q!=nullptr),d=0,r=0,t=0,ans=0;
+  for(auto [o,h]:f){
+    I128 w=h;
+    v.clear();
+    for(auto [q,z]:u)if(q!=o){
+      bool l=q<o;
+      auto a=l?q:o,b=l?o:q;
+      U64 y=U64(b.second)-a.second;
+      bool neg=b.second<a.second;
+      v.push_back({U64(b.first)-a.first,neg?-y:y,neg,l?PtI{0,z}:PtI{z,0}});
     }
-    v.reserve(2*p.size());
-    Vec<I64>sum(2*p.size()+1);
-    for(auto o:p){
-        v.clear();
-        for(auto a:p)if(a.x!=o.x||a.y!=o.y)v.push_back({a.x-o.x,a.y-o.y,a.w});
-        std::sort(v.begin(),v.end(),[&](const V&a,const V&b){
-            return half(a)!=half(b)?half(a):cr(a,b)>0;
-        });
-        // Merge rays. Only the middle vertex sees a collinear triple on opposite rays.
-        int m=0;
-        for(auto a:v){
-            if(m&&half(a)==half(v[m-1])&&!cr(a,v[m-1]))v[m-1].w+=a.w;
-            else v[m++]=a;
-        }
-        v.resize(2*m);
-        for(int i=0;i<m;++i)v[i+m]=v[i];
-        for(int i=0;i<2*m;++i)sum[i+1]=sum[i]+v[i].w;
-        int r=1,t=1;
-        for(int i=0;i<m;++i){
-            V a=v[i];
-            I128 w=I128(o.w)*a.w;
-            r=std::max(r,i+1);
-            while(r<i+m&&cr(a,v[r])>0&&dt(a,v[r])>0)++r;
-            if(r<i+m&&!dt(a,v[r])&&cr(a,v[r])>0)right+=w*v[r++].w;
-            t=std::max(t,r);
-            while(t<i+m&&cr(a,v[t])>0)++t;
-            obtuse+=w*(sum[t]-sum[r]);
-            if(half(a)&&t<i+m&&!cr(a,v[t]))deg+=w*v[t].w;
-        }
+    if(!std::is_sorted(v.begin(),v.end(),less))std::sort(v.begin(),v.end(),less);
+    int m=0;
+    for(auto a:v){
+      if(m&&!less(v[m-1],a))v[m-1].w=v[m-1].w+a.w;
+      else v[m++]=a;
     }
-    return{I64(triples(n)-deg-right-obtuse),I64(right),I64(obtuse),I64(deg)};
+    for(int i=0;i<m;++i)s[i+1]=s[i]+v[i].w;
+    auto ways=[&](I128 x){return K==3?c(x):c(x)*(x-3+4*(w-1))/4;};
+    I128 bad=0;
+    if(!K)d+=c(w)+w*(w-1)/2*(n-w);
+    int j=1;
+    for(int i=0;i<m;++i){
+      auto [a,b]=v[i].w;
+      if(K){
+        I64 x=s[m].x-s[i+1].x+s[i].y,y=n-w-a-b-x;
+        if(K==4&&a+b==1&&w==1){bad+=c(a?x:y);continue;}
+        if(a)bad+=ways(x+a+b)-ways(x+b);
+        if(b)bad+=ways(y+a+b)-ways(y+a);
+        if(a&&b)bad-=ways(a+b)-ways(a)-ways(b);
+      }else{
+        d+=w*a*b;
+        j=std::max(j,i+1);
+        while(j<m&&dot(v[i],v[j])>0)++j;
+        PtI e=s[j]-s[i+1];
+        int k=j;
+        if(j<m&&!dot(v[i],v[j])){r+=w*(a+b)*(v[k].w.x+v[k].w.y);++k;}
+        PtI z=s[m]-s[k];
+        t+=w*(a*(e.y+z.x)+b*(e.x+z.y));
+      }
+    }
+    if(K)ans+=(Q?1:w)*count64(ways(n-w)-bad);
+  }
+  if constexpr(K)return count64(ans);
+  else return TriangleTypeCounts{count64(c(n)-d-r-t),count64(r),count64(t),count64(d)};
 }
+}
+inline I64 count_castle_quadruples(const Vec<PtI>&p){return detail::radial<4>(p);}
+inline I64 count_triangles_containing_point(const Vec<PtI>&p,PtI q){return detail::radial<3>(p,&q);}
+inline I64 count_quadruples_containing_point(const Vec<PtI>&p,PtI q){return detail::radial<4>(p,&q);}
+inline TriangleTypeCounts count_triangle_types(const Vec<PtI>&p){return detail::radial<0>(p);}
 inline Real maximum_angle_radians(const Vec<PtR>&p){
   Real pi=acosl(-1),ans=0;
   Vec<Real>a;
