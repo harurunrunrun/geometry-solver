@@ -30,6 +30,35 @@ static void roots() {
     assert(sturm_root_count(sturm_sequence(scaled), -1, 1) == 0);
     assert(poly_sign(scaled, Rational(2, 3)) == scaled.evaluate(Rational(2, 3)).sign());
 
+    // Reusing the isolating Sturm sequence must give the same refined intervals
+    // as a separate refinement, including multiplicities and root ordering.
+    auto compare_refinement = [](const UniPoly& f) {
+        auto roots = isolate_real_roots(f);
+        auto seq = sturm_sequence(f);
+        auto refined = f2f(f, 8);
+        assert(roots.size() == refined.size());
+        for (size_t i = 0; i < roots.size(); ++i) {
+            auto want = f2e(f, seq, roots[i], 8);
+            auto got = refined[i];
+            assert(got.left == want.left && got.right == want.right);
+            assert(got.multiplicity == want.multiplicity);
+            assert(got.midpoint() == want.midpoint());
+            if (i) assert(refined[i-1].right <= got.left);
+        }
+    };
+    compare_refinement(p);
+    compare_refinement(q);
+    compare_refinement(UniPoly{1, -2, 1});
+    compare_refinement(UniPoly{1, 0, 1});
+    for (int b = -8; b <= 8; ++b) for (int c = -8; c <= 8; ++c) {
+        UniPoly f{c, b, 1};
+        int d = b * b - 4 * c;
+        auto r = f2f(f, 8);
+        assert(r.size() == (d < 0 ? 0u : d > 0 ? 2u : 1u));
+        if (d == 0) assert(r[0].multiplicity == 2);
+        compare_refinement(f);
+    }
+
     std::mt19937 rng(712);
     auto random_poly = [&]() {
         UniPoly f;
