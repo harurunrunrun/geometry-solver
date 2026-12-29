@@ -1124,10 +1124,17 @@ void add_chebyshev_distance_le(Pid a,Pid b,const Rat&r){
 }
 void add_inside_ccw_triangle(Pid p,Pid a,Pid b,Pid c){add_left_of(p,a,b);add_left_of(p,b,c);add_left_of(p,c,a);}
 void add_inside_or_boundary_ccw_triangle(Pid p,Pid a,Pid b,Pid c){add_left_or_on(p,a,b);add_left_or_on(p,b,c);add_left_or_on(p,c,a);}
-void add_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw std::invalid_argument("convex polygon needs at least three vertices");for(size_t i=0;
-i<polygon.size();++i)add_left_of(p,polygon[i],polygon[(i+1)%polygon.size()]);}
-void add_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&polygon){if(polygon.size()<3)throw std::invalid_argument("convex polygon needs at least three vertices");for(size_t i=0;
-i<polygon.size();++i)add_left_or_on(p,polygon[i],polygon[(i+1)%polygon.size()]);}
+private:
+void region(Pid p,const Vec<Pid>&v,bool c){
+  if(v.size()<3)throw std::invalid_argument("convex polygon needs at least three vertices");
+  for(size_t i=0;i<v.size();++i){
+    Pid a=v[i],b=v[(i+1)%v.size()];
+    c?add_left_or_on(p,a,b):add_left_of(p,a,b);
+  }
+}
+public:
+void add_inside_convex_polygon_ccw(Pid p,const Vec<Pid>&v){region(p,v,false);}
+void add_inside_or_boundary_convex_polygon_ccw(Pid p,const Vec<Pid>&v){region(p,v,true);}
 void add_line_circle_tangent_at(Pid t,Pid a,Pid b,Pid o,const Rat&g8){add_on_line(t,a,b);add_on_circle(t,o,g8);add_perpendicular(o,t,a,b);add_not_equal_point(a,b);}
 void add_circle_circle_tangent_at(Pid t,Pid cu,const Rat&e3,Pid ck,const Rat&di){add_on_circle(t,cu,e3);add_on_circle(t,ck,di);add_collinear(cu,t,ck);add_not_equal_point(cu,ck);}
 void add_internal_angle_bisector_ccw(Pid i,Pid ic,Pid jr,Pid a,Pid b,Pid c){add_on_line(ic,a,b);add_perpendicular(i,ic,a,b);add_on_line(jr,a,c);add_perpendicular(i,jr,a,c);add_same_distance(i,ic,i,jr);add_left_of(i,a,b);add_right_of(i,a,c);}
@@ -1150,22 +1157,22 @@ RawPolynomial raw_dist2(Pid a,Pid b)const{auto dx=raw_x(a)-raw_x(b),dy=raw_y(a)-
 RawPolynomial raw_dot(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vx)+raw_product(uy,vy);}
 RawPolynomial raw_cross(Pid a,Pid b,Pid c,Pid d)const{auto ux=raw_x(b)-raw_x(a),uy=raw_y(b)-raw_y(a);auto vx=raw_x(d)-raw_x(c),vy=raw_y(d)-raw_y(c);return raw_product(ux,vy)-raw_product(uy,vx);}
 private:
-void fill_area(RawPolynomial&res,const Vec<Pid>&polygon)const{
-    if(polygon.size()<3)throw std::invalid_argument("polygon needs at least three vertices");
-    for(auto a:polygon)check_point(a);
-    auto a=polygon.back();
-    for(auto b:polygon){
+void fill_area(RawPolynomial&res,const Vec<Pid>&v)const{
+    if(v.size()<3)throw std::invalid_argument("polygon needs at least three vertices");
+    for(auto a:v)check_point(a);
+    auto a=v.back();
+    for(auto b:v){
         res.q(2*a.value,2*b.value+1)+=1;
         res.q(2*a.value+1,2*b.value)-=1;
         a=b;
     }
 }
 public:
-RawPolynomial raw_polygon_area2(const Vec<Pid>&polygon)const{RawPolynomial r;fill_area(r,polygon);return r;}
-ValExpr polygon_area2_expr(const Vec<Pid>&polygon){
+RawPolynomial raw_polygon_area2(const Vec<Pid>&v)const{RawPolynomial r;fill_area(r,v);return r;}
+ValExpr polygon_area2_expr(const Vec<Pid>&v){
     if(bf.size()>=GS_MAX_RAW_POLYNOMIALS)throw std::length_error("GS_MAX_RAW_POLYNOMIALS exceeded");
     bf.emplace_back();
-    try{fill_area(bf.back(),polygon);}catch(...){bf.pop_back();throw;}
+    try{fill_area(bf.back(),v);}catch(...){bf.pop_back();throw;}
     return{Vk::RawPolynomial,{},uint16_t(bf.size()-1),{true,true,false,2,false}};
 }
 Cid add_polynomial_equal_zero(const RawPolynomial&poly){return add_constraint({Ck::PolynomialEqualZero,{},{},store_raw_polynomial(poly)});}
@@ -1951,20 +1958,68 @@ inline bool lines_parallel(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real 
 inline bool lines_orthogonal(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real eps=1e-12L){PtR u=b-a,v=d-c;return fabs(dot(u,v))<=eps*(1+length(u)*length(v));}
 inline Real point_line_distance(const PtR&p,const PtR&a,const PtR&b){PtR d=b-a;Real z=length(d);return z==0?distance(p,a):fabs(cross(d,p-a))/z;}
 inline Real point_segment_distance(const PtR&p,const PtR&a,const PtR&b){PtR d=b-a;Real z=norm2(d);if(z==0)return distance(p,a);Real t=dot(p-a,d)/z;if(t<=0)return distance(p,a);if(t>=1)return distance(p,b);return distance(p,a+d*t);}
-inline bool segments_intersect(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real eps=1e-12L){auto s=[&](Real x){Real q=eps*(1+fabs(x));return x>q?1:x<-q?-1:0;};Real c1=cross(b-a,c-a),c2=cross(b-a,d-a),c3=cross(d-c,a-c),c4=cross(d-c,b-c);
-int a1=s(c1),a2=s(c2),a3=s(c3),a4=s(c4);auto on=[&](const PtR&p,const PtR&x,const PtR&y){return fabs(cross(y-x,p-x))<=eps*(1+length(y-x)*length(p-x))&&dot(p-x,p-y)<=eps*(1+norm2(y-x));};if(!a1&&on(c,a,b))return true;
-if(!a2&&on(d,a,b))return true;if(!a3&&on(a,c,d))return true;if(!a4&&on(b,c,d))return true;return a1*a2<0&&a3*a4<0;}
+inline bool segments_intersect(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real eps=1e-12L){auto s=[&](Real x){Real q=eps*(1+fabs(x));return x>q?1:x<-q?-1:0;};int a1=s(cross(b-a,c-a)),a2=s(cross(b-a,d-a)),a3=s(cross(d-c,a-c)),a4=s(cross(d-c,b-c));
+auto on=[&](const PtR&p,const PtR&x,const PtR&y){return fabs(cross(y-x,p-x))<=eps*(1+length(y-x)*length(p-x))&&dot(p-x,p-y)<=eps*(1+norm2(y-x));};return (!a1&&on(c,a,b))||(!a2&&on(d,a,b))||(!a3&&on(a,c,d))||(!a4&&on(b,c,d))||(a1*a2<0&&a3*a4<0);}
 inline Real segment_distance(const PtR&a,const PtR&b,const PtR&c,const PtR&d){if(segments_intersect(a,b,c,d))return 0;
 return std::min(std::min(point_segment_distance(a,c,d),point_segment_distance(b,c,d)),std::min(point_segment_distance(c,a,b),point_segment_distance(d,a,b)));}
 inline IntersectionResult<PtR> segment_segment_intersection(const PtR&a,const PtR&b,const PtR&c,const PtR&d,Real eps=1e-12L){auto r=line_line_intersection(a,b,c,d,eps);
-if(r.kind==Ik::One){if(point_segment_distance(r.first,a,b)<=eps&&point_segment_distance(r.first,c,d)<=eps)return r;return{Ik::None,{},{}};}if(r.kind==Ik::Infinite&&segments_intersect(a,b,c,d,eps))return r;
-return r.kind==Ik::Degenerate?r:IntersectionResult<PtR>{Ik::None,{},{}};}
-inline Real polygon_area2(const Vec<PtR>&p){Real s=0;for(size_t i=0;i<p.size();++i)s+=cross(p[i],p[(i+1)%p.size()]);return s;}
+if(r.kind==Ik::Degenerate||(r.kind==Ik::Infinite&&segments_intersect(a,b,c,d,eps)))return r;
+if(r.kind==Ik::One&&point_segment_distance(r.first,a,b)<=eps&&point_segment_distance(r.first,c,d)<=eps)return r;
+return{};}
+struct PolygonMeasure{Real area{},perimeter{};PtR centroid{};};
+namespace detail{
+template<bool L>PolygonMeasure mass(const Vec<PtR>&p){
+  if(p.empty())return{};
+  PtR o=p.back(),a{},c{},q=o;
+  Real s=0,l=0;
+  for(auto&x:p){
+    PtR b=x-o;
+    Real t=cross(a,b);
+    s+=t;c=c+(a+b)*t;a=b;
+  }
+  if(L)for(auto x:p){l+=distance(q,x);q=x;}
+  if(fabs(s)>1e-24L)c=c/(3*s);
+  else{c={};for(auto x:p)c=c+(x-o);c=c/Real(p.size());}
+  return{fabs(s)/2,l,o+c};
+}
+template<class P,class F>bool convex(const Vec<P>&p,F f){
+  if(p.size()<3)return 0;
+  int s=0;
+  P a=p[p.size()-2],b=p.back();
+  for(auto&c:p){
+    int z=f(a,b,c);
+    if(s*z<0)return 0;
+    if(z)s=z;
+    a=b;b=c;
+  }
+  return s;
+}
+}
+inline PolygonMeasure polygon_measure(const Vec<PtR>&p){return detail::mass<1>(p);}
+inline PtR polygon_centroid(const Vec<PtR>&p){return detail::mass<0>(p).centroid;}
+inline Real polygon_area2(const Vec<PtR>&p){
+  Real s=0;PtR a{};
+  for(auto&x:p){PtR b=x-p.back();s+=cross(a,b);a=b;}
+  return s;
+}
 inline Real polygon_area(const Vec<PtR>&p){return fabs(polygon_area2(p))/2;}
-inline bool is_convex_polygon(const Vec<PtR>&p,Real eps=1e-12L){if(p.size()<3)return false;int sg=0;for(size_t i=0;i<p.size();++i){Real c=cross(p[(i+1)%p.size()]-p[i],p[(i+2)%p.size()]-p[(i+1)%p.size()]);if(fabs(c)<=eps)continue;int q=c>0?1:-1;
-if(sg&&sg!=q)return false;sg=q;}return sg!=0;}
-inline Loc point_in_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){bool in=false;for(size_t i=0;i<p.size();++i){PtR a=p[i]-q,b=p[(i+1)%p.size()]-q;if(fabs(cross(a,b))<=eps*(1+length(a)*length(b))&&dot(a,b)<=eps)return Loc::Boundary;
-if(a.y>b.y)std::swap(a,b);if(a.y<=eps&&b.y>eps&&cross(a,b)>eps)in=!in;}return in?Loc::Inside:Loc::Outside;}
+inline bool is_convex_polygon(const Vec<PtR>&p,Real eps=1e-12L){
+  return detail::convex(p,[&](PtR a,PtR b,PtR c){
+    Real z=cross(b-a,c-b);
+    return fabs(z)<=eps?0:z>0?1:-1;
+  });
+}
+inline Loc point_in_polygon(const Vec<PtR>&p,const PtR&q,Real eps=1e-12L){
+  bool in=false;
+  PtR a=p.empty()?PtR{}:p.back()-q;
+  for(auto&x:p){
+    PtR b=x-q;
+    if(dot(a,b)<=eps&&fabs(cross(a,b))<=eps*(1+length(a)*length(b)))return Loc::Boundary;
+    if((a.y>eps)!=(b.y>eps)&&(a.y>eps?cross(b,a):cross(a,b))>eps)in=!in;
+    a=b;
+  }
+  return in?Loc::Inside:Loc::Outside;
+}
 namespace detail{
 template<class P>Loc locate(const Vec<P>&p,P q,Real eps){
     int n=p.size();
@@ -2338,19 +2393,19 @@ I128 z=-((I128)1<<126);for(auto q:t)z=std::max(z,(I128)e.x*q.y-(I128)e.y*q.x);v.
 bool contains(const PtI&q)const{if(v.empty())return false;for(auto&x:v)if((I128)x.e.x*(q.y-x.a.y)-(I128)x.e.y*(q.x-x.a.x)<x.z)return false;return true;}
 size_t edge_count()const{return v.size();}};
 inline Loc point_in_polygon(const Vec<PtI>&p,const PtI&q){
-    bool in=false;
-    for(size_t i=0;i<p.size();++i){
-        PtI a=p[i],b=p[(i+1)%p.size()];
-        if(a.y>b.y)std::swap(a,b);
-        if(q.y<a.y||q.y>b.y)continue;
-        int s=orient(a,b,q);
-        if(!s&&on_segment(q,a,b))return Loc::Boundary;
-        if(s>0&&q.y<b.y)in=!in;
-    }
-    return in?Loc::Inside:Loc::Outside;
+  bool in=false;
+  for(size_t i=0,j=p.size()-1;i<p.size();j=i++){
+    auto a=p[j],b=p[i];
+    if(a.y>b.y)std::swap(a,b);
+    if(q.y<a.y||q.y>b.y)continue;
+    int s=orient(a,b,q);
+    if(!s&&on_segment(q,a,b))return Loc::Boundary;
+    if(s>0&&q.y<b.y)in=!in;
+  }
+  return in?Loc::Inside:Loc::Outside;
 }
 inline Loc point_in_convex_polygon(const Vec<PtI>&p,const PtI&q){return detail::locate(p,q,0);}
-inline bool is_convex_polygon(const Vec<PtI>&p){if(p.size()<3)return false;int s=0;for(size_t i=0;i<p.size();++i){int z=orient(p[i],p[(i+1)%p.size()],p[(i+2)%p.size()]);if(!z)continue;if(s&&s!=z)return false;s=z;}return s!=0;}
+inline bool is_convex_polygon(const Vec<PtI>&p){return detail::convex(p,orient);}
 inline Vec<PtR> half_plane_intersection(Vec<HalfPlaneR>h,Real eps=1e-12L){auto d=[](const HalfPlaneR&x){return x.b-x.a;};auto ang=[&](const HalfPlaneR&x){PtR v=d(x);return std::atan2(v.y,v.x);};
 std::sort(h.begin(),h.end(),[&](const HalfPlaneR&x,const HalfPlaneR&y){Real ax=ang(x),ay=ang(y);if(fabs(ax-ay)>eps)return ax<ay;return cross(d(x),y.a-x.a)>0;});Vec<HalfPlaneR>u;for(auto x:h){if(norm2(d(x))<=eps)continue;
 if(!u.empty()&&fabs(cross(d(u.back()),d(x)))<=eps*(1+length(d(u.back()))*length(d(x)))){if(cross(d(u.back()),x.a-u.back().a)>0)u.back()=x;}else u.push_back(x);}
@@ -2474,9 +2529,6 @@ Real height()const{return empty?0:max_y-min_y;}
 Real area()const{return width()*height();}};
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<PtR>&p){BoundingBoxR b;for(const auto&q:p)b.add(q);return b;}
 inline BoundingBoxR axis_aligned_bounding_box(const Vec<SegmentR>&s,const Vec<CircleR>&c={}){BoundingBoxR b;for(const auto&z:s){b.add(z.a);b.add(z.b);}for(const auto&z:c)b.add(z);return b;}
-
-inline PtR polygon_centroid(const Vec<PtR>&p){if(p.empty())return{};Real a=0,cx=0,cy=0;for(size_t i=0;i<p.size();++i){const auto&u=p[i];const auto&v=p[(i+1)%p.size()];Real z=cross(u,v);a+=z;cx+=(u.x+v.x)*z;cy+=(u.y+v.y)*z;}
-if(fabs(a)<=1e-24L){PtR c{};for(auto q:p)c=c+q;return c/Real(p.size());}return{cx/(3*a),cy/(3*a)};}
 
 struct OrientedRectangleR{Arr<PtR,4>corners{};Real area{0},width{0},height{0},angle{0};};
 namespace detail{

@@ -278,7 +278,26 @@ static void clip() {
     });
 }
 
+static void polygon() {
+    std::vector<PointR> p;
+    std::vector<PointI> q;
+    for (int i=-50000;i<50000;++i) {
+        long long y=1LL*i*i;
+        p.push_back({Real(i),Real(y)});
+        q.push_back({i,y});
+    }
+    measure("area", [&]{return polygon_area2(p);});
+    measure("centroid", [&]{auto c=polygon_centroid(p);return llround(c.x+c.y);});
+    measure("convex real", [&]{return is_convex_polygon(p);});
+    measure("convex integer", [&]{return is_convex_polygon(q);});
+    measure("inside real", [&]{return int(point_in_polygon(p,{0,10000}));});
+    measure("outside real", [&]{return int(point_in_polygon(p,{0,-1}));});
+    measure("inside integer", [&]{return int(point_in_polygon(q,{0,10000}));});
+    measure("outside integer", [&]{return int(point_in_polygon(q,{0,-1}));});
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--polygon") { polygon(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--clip") { clip(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--manhattan") { manhattan(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--circles") {

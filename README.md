@@ -42,6 +42,7 @@ int main() {
 - `python3 tests/compare.py 9eca7eb --circles` は円盤の和集合面積を比較する。分離、縦一列、格子、半径が同じ場合と異なる場合の密集、同心円、重複円の7例を使う。入力生成を除き、引数のコピーは含める。面積を100万倍して整数に丸めた値を比較する。
 - `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
 - `python3 tests/compare.py 48ab27b --clip` は円盤と多角形の共通部分面積6例、線分と円の交点計算1例を比較する。面積または弦長の合計を100万倍して整数に丸めた値を照合する。接点で旧版が誤る例は `tests/clip.cpp` で理論値と比較する。
+- `python3 tests/compare.py ea7901e --polygon` は放物線上の10万頂点からなる多角形で、符号付き二倍面積、重心、凸性、点の内外判定を比較する。重心は両座標の和を整数に丸めて照合する。入力生成を除く。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -636,6 +637,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 
 | API | 内容 |
 |---|---|
+| `polygon_measure(polygon)` | 実数多角形の面積、周長、面積重心を `PolygonMeasure` の `area`, `perimeter`, `centroid` に入れて返す。 |
 | `polygon_area2(polygon)` | 実数多角形の符号付き面積の2倍。 |
 | `polygon_area(polygon)` | 実数多角形の面積。 |
 | `is_convex_polygon(polygon, eps)` | 多角形が凸か判定する。実数版と整数版がある。 |
@@ -643,6 +645,18 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `point_in_convex_polygon(polygon, point, eps)` | 反時計回りの凸多角形に対する点の位置。辺上の中間点と、先頭点を末尾にもう一度置いた入力にも対応する。点や線分では、その上を境界とする。整数版は厳密で、実数版は辺からの距離に `eps` を適用する。計算量は `O(log N)`。 |
 | `point_polygon_distance(polygon, point)` | 点と多角形領域の距離。内部または境界なら0。 |
 | `point_polygon_boundary_distance(polygon, point)` | 点と多角形境界の最短距離。点が内部でも辺までの距離を返す。 |
+
+#### 面積、周長、重心の同時計算
+
+```cpp
+std::vector<gs::PointR> p{{0,0},{6,0},{6,4},{0,4}};
+auto m = gs::polygon_measure(p);
+// m.area == 24、m.perimeter == 20、m.centroid は (3, 2)
+```
+
+頂点を境界順に並べた単純多角形を渡す。凹多角形でもよく、頂点の順序は時計回り、反時計回りのどちらでもよい。周長は末尾から先頭に戻る辺を含む。2点の場合は往復の長さ、1点以下なら0となる。空入力では重心は (0, 0)。符号付き面積の2倍の絶対値が `1e-24L` 以下なら、従来の `polygon_centroid` と同じく重複を含めた入力頂点の算術平均を返す。
+
+面積と重心の計算では末尾の頂点を原点とし、各辺で作る三角形の符号付き面積を加算する。これにより、原点から遠く離れた小さな図形での桁落ちを抑える。浮動小数点の入力時に失われた差は復元できない。時間は `O(N)`、追加空間は `O(1)`。面積だけが必要なら `polygon_area`、重心だけなら `polygon_centroid` を使うと周長の計算を省ける。
 
 ### 17.3 凸包、凸多角形、半平面
 
@@ -1023,7 +1037,7 @@ struct PolarDirectionCounterI {
 | `BoundingBoxR::area()` | 面積を返す。 |
 | `axis_aligned_bounding_box(points)` | 点集合の軸平行外接矩形を返す。 |
 | `axis_aligned_bounding_box(segments, circles)` | 線分群と円群の軸平行外接矩形を返す。 |
-| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。面積が0なら頂点の算術平均を返す。 |
+| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。面積がほぼ0なら頂点の算術平均を返す。 |
 | `OrientedRectangleR` | 回転外接矩形。`corners`, `area`, `width`, `height`, `angle` を持つ。 |
 | `convex_polygon_minimum_width(points)` | 点集合の凸包に対する最小幅を返す。 |
 | `minimum_area_bounding_rectangle(points)` | 点集合を含む最小面積の回転長方形を返す。 |
