@@ -149,7 +149,35 @@ static void constant_constraints() {
 #endif
 }
 
+static void derived_rows() {
+    // After fixing x=2, the free variables correspond to columns 1 and 2.
+    using Q = QuadPoly<3>;
+    Q y=Q::variable_poly(1), z=Q::variable_poly(2);
+    Q square;
+    square.q(1,1)=1;
+    square.linear[1]=-6;
+    square.constant=9;
+    auto solve=[&](std::vector<Q> eqs) {
+        return f28<3>({{1,0,0,2}},eqs,3);
+    };
+    auto check=[](const auto& r) {
+        assert(!r.inconsistent && r.solution.free_count==0);
+        assert(r.solution.constant[0]==2 && r.solution.constant[1]==3 && r.solution.constant[2]==4);
+    };
+    check(solve({square,y+z-Q::constant_poly(7)}));
+    assert(solve({square,y}).inconsistent);
+#if GS_ENABLE_QUADRATIC_CANCELLATION && GS_QUADRATIC_SEMIDEFINITE_COMBINATION_MAX > 0
+    Q mixed;
+    mixed.q(1,2)=1;
+    mixed.constant=-12;
+    check(solve({mixed,mixed+square}));
+    check(solve({mixed,mixed+z-Q::constant_poly(4)}));
+    assert(solve({mixed,mixed+Q::constant_poly(1)}).inconsistent);
+#endif
+}
+
 int main() {
+    derived_rows();
     constant_constraints();
     interval_basis();
     square_roots();

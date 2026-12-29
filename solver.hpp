@@ -661,23 +661,27 @@ k<s.free_count;++k){r.linear[k]+=q*(s.constant[i]*s.coefficient[j][k]+s.constant
 else{term=s.coefficient[i][k]*s.coefficient[j][l]+s.coefficient[i][l]*s.coefficient[j][k];}r.q(k,l)+=q*term;}}}}return r;}
 template<int N>struct T6{bool inconsistent{false};RrefResult rref;AffineSolution<N>solution;Vec<Qp<N>>nonlinear;int derived_linear_rank{0};};
 template<int N>inline T6<N>f28(Vec<Vec<Rat>>f7,const Vec<Qp<N>>&h8,int nvar){T6<N>res;int ef=-1;for(int an=0;an<=nvar+1;++an){RrefResult d5=rref(f7,nvar);if(d5.inconsistent){res.inconsistent=true;res.rref=std::move(d5);return res;}
-if(ef<0)ef=d5.rank;AffineSolution<N>solution=f26<N>(d5,nvar);Vec<Qp<N>>cs;Vec<Vec<Rat>>ga;for(const auto&poly:h8){auto current=f27(poly,solution);if(current.is_constant(solution.free_count)){if(!current.constant.is_zero()){res.inconsistent=true;
-res.rref=std::move(d5);return res;}continue;}if(current.is_linear(solution.free_count)){Vec<Rat>original_row(nvar+1);for(int k=0;k<solution.free_count;++k)original_row[solution.free_variable[k]]=current.linear[k];
-original_row[nvar]=-current.constant;ga.push_back(std::move(original_row));continue;}auto dj=f23<N>(current,solution.free_count);if(dj.empty()){cs.push_back(std::move(current));continue;}for(const auto&ib:dj){Vec<Rat>original_row(nvar+1);
-for(int k=0;k<solution.free_count;++k)original_row[solution.free_variable[k]]=ib[k];original_row[nvar]=ib[solution.free_count];ga.push_back(std::move(original_row));}}
+if(ef<0)ef=d5.rank;AffineSolution<N>solution=f26<N>(d5,nvar);Vec<Qp<N>>cs;Vec<Vec<Rat>>ga;
+const int n=solution.free_count;
+auto add=[&](const auto&v,const Rat&rhs){
+  Vec<Rat>row(nvar+1);
+  for(int k=0;k<n;++k)row[solution.free_variable[k]]=v[k];
+  row[nvar]=rhs;
+  ga.push_back(std::move(row));
+};
+for(const auto&poly:h8){auto current=f27(poly,solution);if(current.is_constant(n)){if(!current.constant.is_zero()){res.inconsistent=true;
+res.rref=std::move(d5);return res;}continue;}if(current.is_linear(n)){add(current.linear,-current.constant);continue;}auto dj=f23<N>(current,n);if(dj.empty()){cs.push_back(std::move(current));continue;}for(const auto&ib:dj){add(ib,ib[n]);}}
 #if GS_ENABLE_QUADRATIC_CANCELLATION
 if(cs.size()>1){int tested=0;for(int i=0;i<(int)cs.size()&&tested<GS_QUADRATIC_SEMIDEFINITE_COMBINATION_MAX;++i)for(int j=i+1;j<(int)cs.size()&&tested<GS_QUADRATIC_SEMIDEFINITE_COMBINATION_MAX;++j){Vec<Rat>ratios;for(int a=0;
-a<solution.free_count;++a)for(int b=a;b<solution.free_count;++b){if(cs[j].q(a,b).is_zero())continue;Rat ratio=cs[i].q(a,b)/cs[j].q(a,b);bool duplicate=false;for(const auto&old:ratios)if(old==ratio){duplicate=true;break;}
-if(!duplicate)ratios.push_back(ratio);}for(const auto&ratio:ratios){if(++tested>GS_QUADRATIC_SEMIDEFINITE_COMBINATION_MAX)break;auto combined=cs[i]-cs[j]*ratio;auto derived=f23<N>(combined,solution.free_count);
-for(const auto&row:derived){Vec<Rat>original_row(nvar+1);for(int k=0;k<solution.free_count;++k)original_row[solution.free_variable[k]]=row[k];original_row[nvar]=row[solution.free_count];ga.push_back(std::move(original_row));}}}}
-if(cs.size()>1){int m=static_cast<int>(cs.size());int qt=solution.free_count*(solution.free_count+1)/2;Vec<Vec<Rat>>qm(qt,Vec<Rat>(m+1));int qr=0;
-for(int i=0;i<solution.free_count;++i)for(int j=i;j<solution.free_count;++j){for(int k=0;k<m;++k)qm[qr][k]=cs[k].q(i,j);++qr;}RrefResult qrr=rref(std::move(qm),m);for(int free:qrr.free_column){Vec<Rat>alpha(m);alpha[free]=Rat(1);for(int row=0;
-row<qrr.rank;++row)alpha[qrr.pivot_column[row]]=-qrr.rref[row][free];Qp<N>combined;for(int k=0;k<m;++k)if(!alpha[k].is_zero())combined=combined+cs[k]*alpha[k];bool linear=true;for(int i=0;i<solution.free_count&&linear;++i)for(int j=i;
-j<solution.free_count;++j)if(!combined.q(i,j).is_zero()){linear=false;break;}if(!linear)continue;bool zero=true;for(int k=0;k<solution.free_count;++k)if(!combined.linear[k].is_zero()){zero=false;break;}
-if(zero){if(!combined.constant.is_zero()){res.inconsistent=true;res.rref=std::move(d5);return res;}continue;}Vec<Rat>original_row(nvar+1);for(int k=0;k<solution.free_count;++k)original_row[solution.free_variable[k]]=combined.linear[k];
-original_row[nvar]=-combined.constant;ga.push_back(std::move(original_row));}}
+a<n;++a)for(int b=a;b<n;++b){if(cs[j].q(a,b).is_zero())continue;Rat ratio=cs[i].q(a,b)/cs[j].q(a,b);bool duplicate=false;for(const auto&old:ratios)if(old==ratio){duplicate=true;break;}
+if(!duplicate)ratios.push_back(ratio);}for(const auto&ratio:ratios){if(++tested>GS_QUADRATIC_SEMIDEFINITE_COMBINATION_MAX)break;auto combined=cs[i]-cs[j]*ratio;auto derived=f23<N>(combined,n);
+for(const auto&row:derived){add(row,row[n]);}}}}
+if(cs.size()>1){int m=static_cast<int>(cs.size());int qt=n*(n+1)/2;Vec<Vec<Rat>>qm(qt,Vec<Rat>(m+1));int qr=0;
+for(int i=0;i<n;++i)for(int j=i;j<n;++j){for(int k=0;k<m;++k)qm[qr][k]=cs[k].q(i,j);++qr;}RrefResult qrr=rref(std::move(qm),m);for(int free:qrr.free_column){Vec<Rat>alpha(m);alpha[free]=Rat(1);for(int row=0;
+row<qrr.rank;++row)alpha[qrr.pivot_column[row]]=-qrr.rref[row][free];Qp<N>combined;for(int k=0;k<m;++k)if(!alpha[k].is_zero())combined=combined+cs[k]*alpha[k];if(!combined.is_linear(n))continue;
+if(combined.is_constant(n)){if(!combined.constant.is_zero()){res.inconsistent=true;res.rref=std::move(d5);return res;}continue;}add(combined.linear,-combined.constant);}}
 #endif
-if(cs.size()>1){Vec<Qp<N>>unique;unique.reserve(cs.size());for(const auto&poly:cs)if(!f16<N>(unique,poly,solution.free_count))unique.push_back(poly);cs=std::move(unique);}if(ga.empty()){res.rref=std::move(d5);res.solution=std::move(solution);
+if(cs.size()>1){Vec<Qp<N>>unique;unique.reserve(cs.size());for(const auto&poly:cs)if(!f16<N>(unique,poly,n))unique.push_back(poly);cs=std::move(unique);}if(ga.empty()){res.rref=std::move(d5);res.solution=std::move(solution);
 res.nonlinear=std::move(cs);res.derived_linear_rank=res.rref.rank-ef;return res;}auto gq=f7;gq.insert(gq.end(),ga.begin(),ga.end());RrefResult h9=rref(gq,nvar);if(h9.inconsistent){res.inconsistent=true;res.rref=std::move(h9);return res;}
 if(h9.rank==d5.rank){res.rref=std::move(h9);res.solution=f26<N>(res.rref,nvar);res.nonlinear=std::move(cs);res.derived_linear_rank=res.rref.rank-ef;return res;}f7=std::move(gq);}res.inconsistent=true;return res;}
 template<int N>struct T7{Arr<bool,N>has_lower{};Arr<bool,N>has_upper{};Arr<Rat,N>lower{};Arr<Rat,N>upper{};bool infeasible{false};bool complete{false};int tightened_bounds{0};};
@@ -2154,71 +2158,117 @@ inline CircleR minimum_enclosing_circle(Vec<PtR>p,Real eps=1e-12L){if(p.empty())
 auto in=[&](const PtR&q){return distance(q,c.center)<=c.radius+eps*(1+c.radius);};for(size_t i=0;i<p.size();++i)if(!in(p[i])){c={p[i],0};for(size_t j=0;j<i;++j)if(!in(p[j])){c=circle_from_two_points(p[i],p[j]);
 for(size_t k=0;k<j;++k)if(!in(p[k])){auto d=circle_from_three_points(p[i],p[j],p[k]);if(d.radius>=0)c=d;}}}return c;}
 class KdTree2D{
-    struct N{PtI p;int id;I64 x,X,y,Y;};
-    Vec<N>v;
-    int build(int l,int r,int dep){
-        if(l>=r)return -1;
-        int m=l+(r-l)/2;
-        std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[&](const N&a,const N&b){
-            return dep%2?a.p.y<b.p.y:a.p.x<b.p.x;
-        });
-        auto&q=v[m];
-        for(int i:{build(l,m,dep+1),build(m+1,r,dep+1)})if(i>=0){
-            q.x=std::min(q.x,v[i].x);q.X=std::max(q.X,v[i].X);
-            q.y=std::min(q.y,v[i].y);q.Y=std::max(q.Y,v[i].Y);
-        }
-        return m;
+  struct N{PtI p;int id;I64 x,X,y,Y;};
+  Vec<N>v;
+  int build(int l,int r,int dep){
+    if(l>=r)return -1;
+    int m=l+(r-l)/2,i=l+1;
+    auto a=v[l].p;
+    while(i<r&&a.x==v[i].p.x&&a.y==v[i].p.y)++i;
+    if(i==r)return m;
+    auto b=v[i].p;
+    bool y=a.x==b.x||(a.y!=b.y&&dep%2);
+    std::nth_element(v.begin()+l,v.begin()+m,v.begin()+r,[y](const N&u,const N&w){
+      return y?u.p.y<w.p.y:u.p.x<w.p.x;
+    });
+    auto&q=v[m];
+    for(int i:{build(l,m,dep+1),build(m+1,r,dep+1)})if(i>=0){
+      q.x=std::min(q.x,v[i].x);q.X=std::max(q.X,v[i].X);
+      q.y=std::min(q.y,v[i].y);q.Y=std::max(q.Y,v[i].Y);
     }
-    // Every subtree occupies [l,r). Test its bounding box before descending.
-    template<class F>int query(int l,int r,const F&test,Vec<int>*out)const{
-        if(l==r)return 0;
-        int m=l+(r-l)/2;
-        const auto&q=v[m];
-        int s=test(q.x,q.X,q.y,q.Y);
-        if(s<0)return 0;
-        if(s>0){
-            if(out){
-                if(r-l==int(v.size()))out->resize(r);
-                else for(int i=l;i<r;++i)out->push_back(v[i].id);
-            }
-            return r-l;
-        }
-        bool hit=test(q.p.x,q.p.x,q.p.y,q.p.y)>0;
-        if(hit&&out)out->push_back(q.id);
-        int k=query(l,m,test,out);
-        return k+hit+query(m+1,r,test,out);
+    return m;
+  }
+  // Each subtree occupies [l,r).
+  template<class F>int query(int l,int r,const F&test,Vec<int>*out)const{
+    if(l==r)return 0;
+    int m=l+(r-l)/2;
+    const auto&q=v[m];
+    int s=test(q.x,q.X,q.y,q.Y);
+    if(s<0)return 0;
+    if(s>0){
+      if(out){
+        if(r-l==int(v.size()))out->resize(r);
+        else for(int i=l;i<r;++i)out->push_back(v[i].id);
+      }
+      return r-l;
     }
-    int box(I64 a,I64 b,I64 c,I64 d,Vec<int>*out)const{
-        return query(0,v.size(),[&](I64 x,I64 X,I64 y,I64 Y)->int{
-            if(X<a||b<x||Y<c||d<y)return -1;
-            return a<=x&&X<=b&&c<=y&&Y<=d;
-        },out);
-    }
+    bool hit=test(q.p.x,q.p.x,q.p.y,q.p.y)>0;
+    if(hit&&out)out->push_back(q.id);
+    int k=query(l,m,test,out);
+    return k+hit+query(m+1,r,test,out);
+  }
+  int box(I64 a,I64 b,I64 c,I64 d,Vec<int>*out)const{
+    return query(0,v.size(),[&](I64 x,I64 X,I64 y,I64 Y)->int{
+      if(X<a||b<x||Y<c||d<y)return -1;
+      return a<=x&&X<=b&&c<=y&&Y<=d;
+    },out);
+  }
 public:
-    KdTree2D()=default;
-    explicit KdTree2D(const Vec<PtI>&p){reset(p);}
-    void reset(const Vec<PtI>&p){
-        v.clear();v.reserve(p.size());
-        for(auto q:p)v.push_back({q,int(v.size()),q.x,q.x,q.y,q.y});
-        build(0,v.size(),0);
-    }
-    Vec<int> range_search(I64 a,I64 b,I64 c,I64 d)const{
-        Vec<int>r;
-        box(a,b,c,d,&r);
-        if(r.size()==v.size())std::iota(r.begin(),r.end(),0);
-        else std::sort(r.begin(),r.end());
-        return r;
-    }
-    int range_count(I64 a,I64 b,I64 c,I64 d)const{return box(a,b,c,d,nullptr);}
-    int count_in_disk(PtI p,I64 r)const{
-        if(r<0)return 0;
-        auto inside=[&](I128 x,I128 y){return x<=r&&y<=r&&x*x+y*y<=I128(r)*r;};
-        return query(0,v.size(),[&](I128 x,I128 X,I128 y,I128 Y)->int{
-            x=p.x-x;X-=p.x;y=p.y-y;Y-=p.y;
-            if(!inside(std::max<I128>({-x,-X,0}),std::max<I128>({-y,-Y,0})))return -1;
-            return inside(std::max(x,X),std::max(y,Y));
-        },nullptr);
-    }
+  KdTree2D()=default;
+  explicit KdTree2D(const Vec<PtI>&p){reset(p);}
+  void reset(const Vec<PtI>&p){
+    if(p.size()>Lim<int>::max())throw IntegerOverflow();
+    v.clear();v.reserve(p.size());
+    for(auto q:p)v.push_back({q,int(v.size()),q.x,q.x,q.y,q.y});
+    build(0,v.size(),0);
+  }
+  Vec<int> range_search(I64 a,I64 b,I64 c,I64 d)const{
+    Vec<int>r;
+    box(a,b,c,d,&r);
+    if(r.size()==v.size())std::iota(r.begin(),r.end(),0);
+    else std::sort(r.begin(),r.end());
+    return r;
+  }
+  int range_count(I64 a,I64 b,I64 c,I64 d)const{return box(a,b,c,d,nullptr);}
+  struct Packing{std::pair<bool,U128> distance2{};Arr<int,3> indices{-1,-1,-1};};
+  Packing bottleneck_triangle()const{
+    Packing best;
+    if(v.size()<3)return best;
+    best.indices={0,1,2};
+    struct R{int l,r;int size()const{return r-l;}};
+    auto box=[&](R&a){
+      int m=a.l+a.size()/2;
+      auto q=v[m];
+      // Collapse coincident sites.
+      if(q.x==q.X&&q.y==q.Y)a={m,m+1};
+      if(a.size()==1){q.x=q.X=q.p.x;q.y=q.Y=q.p.y;}
+      return q;
+    };
+    // Squared box upper bound, as carry and low 128 bits.
+    auto dist=[](const N&a,const N&b){
+      U128 x=std::max(I128(a.X)-b.x,I128(b.X)-a.x);
+      U128 y=std::max(I128(a.Y)-b.y,I128(b.Y)-a.y);
+      x*=x;y*=y;
+      return std::pair{x+y<x,x+y};
+    };
+    // Increasing tree positions only.
+    auto go=[&](auto&self,Arr<R,3> t)->void{
+      auto x=box(t[0]),y=box(t[1]),z=box(t[2]);
+      if(t[0].l+1>=t[1].r||t[1].l+1>=t[2].r)return;
+      auto d=std::min({dist(x,y),dist(x,z),dist(y,z)});
+      if(d<=best.distance2)return;
+      int i=t[0].size()<t[1].size();
+      if(t[i].size()<t[2].size())i=2;
+      R a=t[i];
+      if(a.size()==1){best={d,{x.id,y.id,z.id}};return;}
+      int m=a.l+a.size()/2;
+      t[i]={m,m+1};self(self,t);
+      t[i]={a.l,m};self(self,t);
+      if(m+1<a.r){t[i]={m+1,a.r};self(self,t);}
+    };
+    R a{0,int(v.size())};
+    go(go,{a,a,a});
+    return best;
+  }
+  int count_in_disk(PtI p,I64 r)const{
+    if(r<0)return 0;
+    auto inside=[&](I128 x,I128 y){return x<=r&&y<=r&&x*x+y*y<=I128(r)*r;};
+    return query(0,v.size(),[&](I128 x,I128 X,I128 y,I128 Y)->int{
+      x=p.x-x;X-=p.x;y=p.y-y;Y-=p.y;
+      if(!inside(std::max<I128>({-x,-X,0}),std::max<I128>({-y,-Y,0})))return -1;
+      return inside(std::max(x,X),std::max(y,Y));
+    },nullptr);
+  }
 };
 inline I64 count_manhattan_segment_intersections(const Vec<AxisAlignedSegmentI>&s){struct E{I64 x,y1,y2;int t;};Vec<E>e;Vec<I64>ys;for(auto z:s){I64 x1=z.a.x,x2=z.b.x,y1=z.a.y,y2=z.b.y;if(x1>x2)std::swap(x1,x2);if(y1>y2)std::swap(y1,y2);
 if(y1==y2){e.push_back({x1,y1,y1,0});e.push_back({x2,y1,y1,2});ys.push_back(y1);}else e.push_back({x1,y1,y2,1});}std::sort(ys.begin(),ys.end());ys.erase(std::unique(ys.begin(),ys.end()),ys.end());
@@ -2552,11 +2602,15 @@ inline I128 maximum_triangle_area2(Vec<PtI>p){
   }
   return detail::checked_area(ans);
 }
-inline U64 maximum_bottleneck_triangle_distance2(const Vec<PtI>&p){int n=(int)p.size();if(n<3)return 0;
-struct E{U64 d;uint32_t a,b;};Vec<E>e;e.reserve((size_t)n*(n-1)/2);for(int i=0;i<n;++i)for(int j=i+1;j<n;++j){I128 dx=(I128)p[i].x-p[j].x,dy=(I128)p[i].y-p[j].y;U128 z=(U128)(dx*dx+dy*dy);e.push_back({(U64)z,(uint32_t)i,(uint32_t)j});}
-std::sort(e.begin(),e.end(),[](const E&x,const E&y){return x.d>y.d;});int w=(n+63)/64;Vec<uint64_t>g((size_t)n*w);for(auto x:e){uint64_t*ga=&g[(size_t)x.a*w],*gb=&g[(size_t)x.b*w];for(int k=0;k<w;++k)if(ga[k]&gb[k])return x.d;
-ga[x.b>>6]|=1ull<<(x.b&63);gb[x.a>>6]|=1ull<<(x.a&63);}return 0;}
-inline Real maximum_equal_nonoverlapping_circle_radius(const Vec<PtI>&p){return std::sqrt((Real)maximum_bottleneck_triangle_distance2(p))/2;}
+inline U64 maximum_bottleneck_triangle_distance2(const Vec<PtI>&p){
+  auto d=KdTree2D(p).bottleneck_triangle().distance2;
+  if(d.first||d.second>Lim<U64>::max())throw IntegerOverflow();
+  return d.second;
+}
+inline Real maximum_equal_nonoverlapping_circle_radius(const Vec<PtI>&p){
+  auto d=KdTree2D(p).bottleneck_triangle().distance2;
+  return std::sqrt(d.second+(d.first?0x1p128L:0))/2;
+}
 
 namespace detail{
 inline U64 gcd_xy(I128 x,I128 y){return std::gcd(U64(x<0?-x:x),U64(y<0?-y:y));}

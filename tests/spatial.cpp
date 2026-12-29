@@ -149,7 +149,49 @@ static void hulls() {
     measure("nested squares 1200", layers);
 }
 
+static void packing() {
+    std::mt19937 rng(51);
+    std::vector<PointI> p(1000);
+    auto draw = [&] { return int(rng()%1000000); };
+    auto score = [&] { return maximum_bottleneck_triangle_distance2(p); };
+    for (auto& q:p) q = {draw(),draw()};
+    measure("packing random 1000",score);
+    for (int i=0; i<1000; ++i) p[i] = {i,0};
+    measure("packing line 1000",score);
+    for (int i=0; i<1000; ++i) p[i] = {i%40,i/40};
+    measure("packing grid 1000",score);
+    for (int i=0; i<1000; ++i) {
+        Real a = 2*acosl(-1)*i/1000;
+        p[i] = {llround(1e7*cosl(a)),llround(1e7*sinl(a))};
+    }
+    measure("packing circle 1000",score);
+    for (auto& q:p) q = {draw()%2,0};
+    measure("packing two sites 1000",score);
+
+    p.resize(50000);
+    for (auto& q:p) q = {draw(),draw()};
+    KdTree2D tree;
+    auto build = [&] {
+        tree.reset(p);
+        return tree.range_count(0,500000,0,500000);
+    };
+    measure("KD build random 50k",build);
+    auto counts = [&] {
+        I64 sum = 0;
+        for (int i=0; i<1000; ++i) sum += tree.count_in_disk(p[i],50000);
+        return sum;
+    };
+    measure("KD disks 1k",counts);
+    for (int i=0; i<50000; ++i) p[i] = {20*i,0};
+    measure("KD build line 50k",build);
+    measure("KD line disks 1k",counts);
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--packing") {
+        packing();
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--hulls") {
         hulls();
         return 0;

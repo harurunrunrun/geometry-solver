@@ -37,6 +37,7 @@ int main() {
 - `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点、直線上の最近点対、長方形とマンハッタン距離の点数集計、長方形の和集合、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
 - `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合、三角形の分類、4点組による内部点の集計を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 944abe4 --hulls` は整数凸包、最近点になる方向の割合、凸包の層数を比較する。乱数、整列済み、64ビット全域、放物線、重複、共線、入れ子の正方形を含む。入力生成と事前の並べ替えは計測に含めない。
+- `python3 tests/compare.py 8a6e76b --packing` は等半径の円を置くための3点選択、KD木の再構築、円盤内の点数集計を比較する。3点選択は木の構築を含む。入力生成は計測に含めない。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -764,7 +765,7 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `circle_from_two_points(a, b)` | 二点を直径の両端とする円。 |
 | `circle_from_three_points(a, b, c)` | 三点を通る円。共線なら負の半径を返す。 |
 | `minimum_enclosing_circle(points, eps)` | 最小包含円を求める。 |
-| `KdTree2D(points)` | KD木を構築する。 |
+| `KdTree2D(points)` | KD木を構築する。添字に `int` を使い、点数が `int` の最大値を超えると `IntegerOverflow`。 |
 | `KdTree2D::reset(points)` | 点集合を入れ替えて再構築する。 |
 | `count_points_in_rectangles(points, boxes)` | `vector<PointI>` と `vector<array<long long,4>>` を渡すと各閉矩形の点数を入力順に `vector<int>` で返す。矩形は `{xmin, ymin, xmax, ymax}`。上下限が逆なら0、重複点は別々に数える。点数 N、矩形数 Q として、走査線と Fenwick 木で時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `count_points_in_manhattan_balls(points, queries)` | `vector<PointI>` と `vector<array<long long,3>>` を受け取り、各 `{x, y, r}` について中心 (x, y) からのマンハッタン距離が r 以下の点数を入力順に返す。重複点を含み、負の半径なら0。座標を `__int128` で (x+y, x−y) に変換して閉矩形に帰着する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
@@ -778,7 +779,8 @@ Minkowski和・差、距離、分離判定の計算量は、二つの入力の�
 | `count_triangles_containing_point(points, q)` | 整数点 q を内部に含む三角形の個数を返す。 |
 | `count_quadruples_containing_point(points, q)` | 凸包の内部に整数点 q を含む4点組の個数を返す。凸包が三角形になる場合も含む。 |
 | `count_castle_quadruples(points)` | 各入力点を順番に除き、その点を凸包の内部に含む残りの4点組を数えて合計する。 |
-| `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
+| `KdTree2D::bottleneck_triangle()` | 3点間の最小距離を最大にする添字の組と、その最小距離の二乗を `KdTree2D::Packing` で返す。 |
+| `maximum_bottleneck_triangle_distance2(points)` | 同じ最小距離の二乗を `unsigned long long` で返す。答えが範囲を超えると `IntegerOverflow`。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
 | `maximum_weight_on_line(points, weights)` | 一直線上の全点の重み和の最大値を返す。同一座標の重みは合算し、負の重みも含める。空集合を許し、結果の下限は0。答えが `long long` を超える場合は `IntegerOverflow`。 |
 | `minimum_collinear_segment_cover(segments)` | 同一直線上で重なるか端点が接する線分を併合したときの最小線分数を返す。長さ0の線分は無視する。 |
@@ -799,6 +801,21 @@ gs::KdTree2D tree({{0, 0}, {3, 4}, {3, 4}, {5, 5}});
 int box = tree.range_count(0, 3, 0, 4);   // 3
 int disk = tree.count_in_disk({0, 0}, 5); // 3
 ```
+
+#### 等半径の円を置く3点の選択
+
+異なる添字を3個選ぶ。共線でもよく、同じ座標を選ぶと最小距離は0になる。最適解が複数ある場合はその一つを返す。`indices` は入力の0始まりの添字で、3点未満なら `{-1,-1,-1}` となり、距離と半径は0になる。
+
+```cpp
+std::vector<gs::PointI> p{{0,0}, {3,0}, {0,4}, {1,1}};
+auto result = gs::KdTree2D(p).bottleneck_triangle();
+// indices は 0, 1, 2 の順不同。distance2 は {false, 9}。
+auto radius = gs::maximum_equal_nonoverlapping_circle_radius(p); // 1.5
+```
+
+符号付き64ビット整数座標では、二乗距離に最大129ビットを要する。`distance2.first` が最上位の1ビット、`distance2.second` が下位128ビットを表す。半径はこの値を実数に変換して平方根の半分を返すため、二乗距離が64ビットを超える場合にも使える。
+
+KD木の三つの部分木について、外接矩形間の最大二乗距離を各組で求める。三つの値の最小値は、その範囲で選べる解の上限になる。上限が現在の最良値以下なら探索を打ち切り、それ以外は点数が最も多い部分木を分割する。全点対を保存せず、木を含む追加空間は `O(N)`。枝刈りの効果は分布に依存し、最悪の探索時間の上限は `O(N³)`。
 
 #### 三角形の分類と内部点の集計
 
