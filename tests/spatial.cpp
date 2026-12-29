@@ -250,7 +250,36 @@ static void manhattan() {
     run("16D 6",6,16);
 }
 
+static void clip() {
+    std::vector<PointR> p;
+    auto run=[&](const char* name,CircleR c) {
+        measure(name,[&]{return llround(circle_polygon_intersection_area(c,p)*1e6L);});
+    };
+    int n=12000;
+    for (int i=0;i<n;++i) {
+        Real t=2*acosl(-1)*i/n;
+        p.push_back({cosl(t),sinl(t)});
+    }
+    run("inside 12000",{{},2});
+    run("surround 12000",{{},0.5L});
+    run("separate 12000",{{3,2},1});
+    run("partial 12000",{{0.6L,0.1L},0.8L});
+    for (int i=0;i<n;i+=2) p[i]=p[i]*2;
+    run("star 12000",{{},1.5L});
+    p={{-2,-1},{1,-1},{1,1},{-2,1}};
+    run("rectangle 4",{{0.25L,0},1.1L});
+    measure("two cuts 12000", [&]{
+        Real sum=0;
+        for (int i=0;i<n;++i) {
+            auto z=segment_circle_intersection({-2,0},{2,0},{0,Real(i)/(2*n)},1);
+            sum+=z.second.x-z.first.x;
+        }
+        return llround(sum*1e6L);
+    });
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--clip") { clip(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--manhattan") { manhattan(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--circles") {
         circles();

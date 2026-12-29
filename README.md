@@ -41,6 +41,7 @@ int main() {
 - `python3 tests/compare.py 4b0e583 --overlap` は重み付き距離の判定と二分探索を比較する。判定は240点、二分探索は32点と80点で50反復。判定結果は真偽値で比較し、最小時間は100万倍して整数に丸めた値を比較する。入力生成は計測に含めない。
 - `python3 tests/compare.py 9eca7eb --circles` は円盤の和集合面積を比較する。分離、縦一列、格子、半径が同じ場合と異なる場合の密集、同心円、重複円の7例を使う。入力生成を除き、引数のコピーは含める。面積を100万倍して整数に丸めた値を比較する。
 - `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
+- `python3 tests/compare.py 48ab27b --clip` は円盤と多角形の共通部分面積6例、線分と円の交点計算1例を比較する。面積または弦長の合計を100万倍して整数に丸めた値を照合する。接点で旧版が誤る例は `tests/clip.cpp` で理論値と比較する。
 - `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
@@ -871,11 +872,27 @@ auto c = gs::count_castle_quadruples(p);                   // 1
 | `tangent_points_from_point(circle, point, eps)` | 点から円へ引いた接線の接点を返す。 |
 | `common_tangents(a, b, eps)` | 二円の共通接線を、各円上の接点の組で返す。 |
 | `circle_circle_intersection_area(a, b)` | 二円の共通部分面積。 |
-| `circle_polygon_intersection_area(circle, polygon)` | 円と多角形の共通部分面積。多角形は単純多角形を想定する。 |
+| `circle_polygon_intersection_measure(circle, polygon)` | 円盤と単純多角形の共通部分の面積と周長を `CirclePolygonMeasure` の `area` と `perimeter` に入れて返す。 |
+| `circle_polygon_intersection_area(circle, polygon)` | 円盤と単純多角形の共通部分面積を返す。 |
 | `maximum_disk_overlap(circles)` | 平面上の1点を同時に含む閉円盤の最大個数を返す。円周上も含み、同じ円盤を別々に数える。半径0は1点とし、負の半径は無視する。 |
 | `circle_union_measure(circles, eps)` | 円盤の和集合の面積と周長を `CircleUnionMeasure` の `area` と `perimeter` に入れて返す。 |
 | `circle_union_area(circles, eps)` | 円盤の和集合の面積を返す。 |
 | `circle_union_perimeter(circles, eps)` | 円盤の和集合の周長を返す。穴の境界も含める。 |
+
+#### 円盤と単純多角形の共通部分
+
+```cpp
+gs::CircleR disk{{0,0},1};
+std::vector<gs::PointR> p{{-2,0},{2,0},{2,2},{-2,2}};
+auto m = gs::circle_polygon_intersection_measure(disk, p);
+// 上半円なので m.area は π/2、m.perimeter は π+2。
+```
+
+凹多角形でもよく、頂点は時計回りと反時計回りのどちらでもよい。共通部分が複数に分かれる場合は全成分の面積と周長を合計する。点で接するだけなら両方とも0。半径は従来の面積計算と同様に絶対値を使う。半径0または頂点数が3未満のときは両方とも0を返す。
+
+全頂点が円盤内にある場合は、多角形の頂点の一つを原点として桁落ちを抑える。それ以外は各辺を円盤の内側と外側に分ける。内側の線分は外積で面積に寄与し、その長さを周長に加える。外側の部分を中心から円周へ投影すると、向きが逆の弧は打ち消し合い、多角形の内側にある弧だけが残る。外側で連続する辺では中間の偏角が相殺されるので、交点の偏角と、偏角が折り返す半直線を横切った向きと回数から弧の角度を求める。辺が円に接するだけの場合は、接点以外の部分を外側として扱う。
+
+N 頂点で時間 `O(N)`、追加空間 `O(1)`。この計算は浮動小数点を使う。ほぼ接する辺や、部分的に交わる図形で円の中心を引くと頂点の差が丸めで失われる場合には誤差が大きくなり得る。
 
 #### 円盤の和集合
 
