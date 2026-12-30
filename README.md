@@ -31,11 +31,22 @@ int main() {
 
 - `make size` はヘッダーのバイト数を表示し、上限を超えると失敗する。
 - `make test` はサイズを確認し、多倍長整数版と固定幅整数版の両方で回帰テストを実行する。C++17 対応の GCC と Boost.Multiprecision を使用する。
-- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、最大面積の四角形を計測する。入力の構築を含めて5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
+- `make benchmark` は既定の多倍長整数版で、直角三角形の辺長、八角形の面積、二円の交点（有理根・無理根）、四次方程式の実根分離、円上の座標の最大化、121ビット整数の平方根、最大面積の三角形と四角形を計測する。放物線上の200点は入力生成を含め、円周を整数座標に丸めた1,024点は入力生成を除いて計測する。どちらも凸包構築を含む。各項目を5回計測し、1件当たりの所要時間の中央値と結果の合計を表示する。
 - `python3 tests/compare.py 399b3f4` は指定したコミットと作業中のヘッダーを同じ入力で比較する。実行順を入れ替えながら各版を7回ずつ実行し、結果の合計が一致することを確認する。表示するのは、各回の代表値7個の中央値。固定幅整数版には `--mode 0` を付ける。
 - `python3 tests/compare.py 399b3f4 --lattice` は半径約10万の円内の格子点数と単位正方形数を比較する。多倍長整数版では円環と直線の共通部分での最大化も比較する。固定幅整数の旧版はこの最大化で `OverflowRisk` を返すため、固定幅版の速度比較は集計のみとした。
-- `python3 tests/compare.py 399b3f4 --spatial` は同じ手順で、重複座標、乱数点列、格子点の最近点対と長方形集計を比較する。入力生成は計測に含めない。
-- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形とマンハッタン距離の範囲内にある点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
+- `python3 tests/compare.py cabf127 --spatial` は同じ手順で、重複座標、乱数点列、格子点、直線上の最近点対、長方形とマンハッタン距離の点数集計、長方形の和集合、KD木の全件取得、最小幅、最小面積の外接矩形、Minkowski和、凸多角形間の距離、三角形の分類を比較する。入力生成とKD木の構築は計測に含めない。
+- `python3 tests/compare.py 684133a --directions` は整数点の向き判定と凸包、偏角順の構築と検索、同一直線上の点の重みと線分の併合、最大角、最近点になる方向の割合、三角形の分類、4点組による内部点の集計を比較する。入力生成は計測に含めない。
+- `python3 tests/compare.py 944abe4 --hulls` は整数凸包、最近点になる方向の割合、凸包の層数を比較する。乱数、整列済み、64ビット全域、放物線、重複、共線、入れ子の正方形を含む。入力生成と事前の並べ替えは計測に含めない。
+- `python3 tests/compare.py 8a6e76b --packing` は等半径の円を置くための3点選択、KD木の再構築、円盤内の点数集計を比較する。3点選択は木の構築を含む。入力生成は計測に含めない。
+- `python3 tests/compare.py 4b0e583 --overlap` は重み付き距離の判定と二分探索を比較する。判定は240点、二分探索は32点と80点で50反復。判定結果は真偽値で比較し、最小時間は100万倍して整数に丸めた値を比較する。入力生成は計測に含めない。
+- `python3 tests/compare.py 9eca7eb --circles` は円盤の和集合面積を比較する。分離、縦一列、格子、半径が同じ場合と異なる場合の密集、同心円、重複円の7例を使う。入力生成を除き、引数のコピーは含める。面積を100万倍して整数に丸めた値を比較する。
+- `python3 tests/compare.py 1ea36de --manhattan` は1〜16次元の整数点群7例で最大マンハッタン距離を比較する。入力生成を除き、各呼び出しの作業領域の確保を含める。
+- `python3 tests/compare.py 48ab27b --clip` は円盤と多角形の共通部分面積6例、線分と円の交点計算1例を比較する。面積または弦長の合計を100万倍して整数に丸めた値を照合する。接点で旧版が誤る例は `tests/clip.cpp` で理論値と比較する。
+- `python3 tests/compare.py ea7901e --polygon` は放物線上の10万頂点からなる多角形で、符号付き二倍面積、重心、凸性、点の内外判定を比較する。重心は両座標の和を整数に丸めて照合する。入力生成を除く。
+- `python3 tests/compare.py 7f54dd7 --crossings` は軸平行線分5万本の交差数を6種類の配置で比較する。処理を共通化した矩形内点数と長方形の和集合も計測する。固定幅整数版には `--mode 0` を付ける。
+- `python3 tests/compare.py d74d229 --unions` は各2万個の軸平行長方形で、和集合の面積と周長の同時計算、面積のみ、周長のみを比較する。固定幅整数版には `--mode 0` を付ける。
+- `python3 tests/compare.py dbb1ee2 --diameter` は10万頂点の凸多角形の直径と、4,096・32,768頂点の障害物に対する直進・迂回経路を比較する。固定幅整数版には `--mode 0` を付ける。
+- `make workspace/tests/1/rectangles && workspace/tests/1/rectangles` は同一座標20万点の最近点対を確認し、長方形、マンハッタン距離、チェビシェフ距離の各条件を満たす点数を求める。5,000点・5,000件で全探索と照合し、20万点・20万件でも一部を全探索と照合する。実行時間は入力生成を除く5回の中央値。
 
 点の座標や一部の距離が未知なら、上の例のように `GeoSolver` に条件を登録する。多数の点の座標が与えられる場合は、点列を受け取る関数も利用できる。
 
@@ -271,8 +282,22 @@ using RawPolynomial = QuadPoly<2 * MAX_P>;
 | `void add_square_ccw(PointId a, PointId b, PointId c, PointId d);` | ABCD をこの順で反時計回りの正方形とする。辺長は正。 |
 | `ConstraintId add_acute_angle(PointId a, PointId vertex, PointId c);` | 角 `A-vertex-C` を鋭角にする。 |
 | `ConstraintId add_obtuse_angle(PointId a, PointId vertex, PointId c);` | 角 `A-vertex-C` を鈍角にする。 |
+| `ConstraintId add_directed_angle(PointId a, PointId b, PointId c, PointId d, const Rational& u, const Rational& v);` | 有向ベクトル AB から CD への反時計回りの角を `atan2(v,u)` に指定する。内積と外積の組が (u,v) の正の倍数となるように制約を課す。AB と CD は零ベクトルにできない。u と v がともに 0 なら `std::invalid_argument`。 |
 | `std::array<ConstraintId, 2> add_same_direction(PointId a, PointId b, PointId c, PointId d);` | `AB` と `CD` を同方向の平行ベクトルにする。零ベクトルは許さない。 |
 | `std::array<ConstraintId, 2> add_opposite_direction(PointId a, PointId b, PointId c, PointId d);` | `AB` と `CD` を逆方向の平行ベクトルにする。零ベクトルは許さない。 |
+
+### 有向角を使って三角形の向きを決める
+
+`(u,v)` に `(0,1)` を渡すと左へ90度、`(0,-1)` なら右へ90度、`(1,1)` なら左へ45度となる。長さを1に正規化する必要はない。次の例では、OA の長さを3、OB の長さを5とし、角の余弦を 3/5、正弦を −4/5 に指定する。
+
+```cpp
+gs::GeoSolver<> s;
+auto o = s.point(), a = s.point(), b = s.point();
+s.add_distance2(o, a, 9);
+s.add_distance2(o, b, 25);
+s.add_directed_angle(o, a, o, b, 3, -4);
+auto area2 = s.query_value(s.area2_expr(o, a, b)); // 符号付き面積の2倍は −12
+```
 
 ## 7. アフィン構成と中心
 
@@ -329,9 +354,10 @@ if (result.optimality_certified && result.attained)
 | API | 内容 |
 |---|---|
 | `ConstraintId add_on_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円周上に置く。 |
-| `ConstraintId add_inside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の内部に置く。円周は含まない。 |
-| `ConstraintId add_outside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の外部に置く。円周は含まない。 |
+| `ConstraintId add_inside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の内部または円周上に置く。 |
+| `ConstraintId add_outside_circle(PointId p, PointId center, const Rational& radius_squared);` | `P` を円の外部または円周上に置く。 |
 | `void add_tangent_point(PointId t, PointId p, PointId o, const Rational& r2);` | 中心 O、半径の二乗 r2 の円について、P からの接点 T を指定する。r2 は正。P が円の外、円上、内部の順に候補は2個、1個、0個。 |
+| `void add_inverse_point(PointId q, PointId p, PointId o, const Rational& r2);` | 中心 O、半径の二乗 r2 の円に関する P の反転像を Q とする。O, P, Q の共線条件と内積 `OP·OQ = r2` を追加する。P が O と一致すると解はない。r2 が 0 以下なら `std::invalid_argument`。 |
 | `void add_line_circle_tangent_at(PointId t, PointId a, PointId b, PointId center, const Rational& radius_squared);` | `T` を直線 `AB` と円の接点にする。`A != B` も追加する。 |
 | `void add_circle_circle_tangent_at(PointId t, PointId center_a, const Rational& radius_squared_a, PointId center_b, const Rational& radius_squared_b);` | `T` を二円の共通接点にする。中心と接点を同一直線上に置く。 |
 | `ConstraintId add_power_equal(PointId p, PointId center, const Rational& radius_squared, const Rational& power);` | 点 `P` の円に対する冪を `power` に固定する。 |
@@ -525,8 +551,8 @@ SolveResult<bool> prove_less(const ValueExpr& expression, long long value) const
 | API | 証明する内容 |
 |---|---|
 | `prove_on_circle(p, center, radius_squared)` | `P` が円周上 |
-| `prove_inside_circle(p, center, radius_squared)` | `P` が円の内部 |
-| `prove_outside_circle(p, center, radius_squared)` | `P` が円の外部 |
+| `prove_inside_circle(p, center, radius_squared)` | `P` が円の内部または円周上 |
+| `prove_outside_circle(p, center, radius_squared)` | `P` が円の外部または円周上 |
 | `prove_power_equal(p, center, radius_squared, power)` | 円に対する冪が指定値と等しい |
 | `prove_equal_power(p, center_a, radius_squared_a, center_b, radius_squared_b)` | 二円に対する冪が等しい |
 | `prove_on_radical_axis(p, center_a, radius_squared_a, center_b, radius_squared_b)` | `P` が二円の根軸上 |
@@ -614,13 +640,26 @@ IntersectionResult<PointR> segment_circle_intersection(
 
 | API | 内容 |
 |---|---|
+| `polygon_measure(polygon)` | 実数多角形の面積、周長、面積重心を `PolygonMeasure` の `area`, `perimeter`, `centroid` に入れて返す。 |
 | `polygon_area2(polygon)` | 実数多角形の符号付き面積の2倍。 |
 | `polygon_area(polygon)` | 実数多角形の面積。 |
 | `is_convex_polygon(polygon, eps)` | 多角形が凸か判定する。実数版と整数版がある。 |
 | `point_in_polygon(polygon, point, eps)` | 一般多角形に対する点の位置。実数版と整数版がある。 |
-| `point_in_convex_polygon(polygon, point, eps)` | 反時計回り凸多角形に対する点の位置。整数版は厳密、計算量は `O(log N)`。 |
+| `point_in_convex_polygon(polygon, point, eps)` | 反時計回りの凸多角形に対する点の位置。辺上の中間点と、先頭点を末尾にもう一度置いた入力にも対応する。点や線分では、その上を境界とする。整数版は厳密で、実数版は辺からの距離に `eps` を適用する。計算量は `O(log N)`。 |
 | `point_polygon_distance(polygon, point)` | 点と多角形領域の距離。内部または境界なら0。 |
 | `point_polygon_boundary_distance(polygon, point)` | 点と多角形境界の最短距離。点が内部でも辺までの距離を返す。 |
+
+#### 面積、周長、重心の同時計算
+
+```cpp
+std::vector<gs::PointR> p{{0,0},{6,0},{6,4},{0,4}};
+auto m = gs::polygon_measure(p);
+// m.area == 24、m.perimeter == 20、m.centroid は (3, 2)
+```
+
+頂点を境界順に並べた単純多角形を渡す。凹多角形でもよく、頂点の順序は時計回り、反時計回りのどちらでもよい。周長は末尾から先頭に戻る辺を含む。2点の場合は往復の長さ、1点以下なら0となる。空入力では重心は (0, 0)。符号付き面積の2倍の絶対値が `1e-24L` 以下なら、従来の `polygon_centroid` と同じく重複を含めた入力頂点の算術平均を返す。
+
+面積と重心の計算では末尾の頂点を原点とし、各辺で作る三角形の符号付き面積を加算する。これにより、原点から遠く離れた小さな図形での桁落ちを抑える。浮動小数点の入力時に失われた差は復元できない。時間は `O(N)`、追加空間は `O(1)`。面積だけが必要なら `polygon_area`、重心だけなら `polygon_centroid` を使うと周長の計算を省ける。
 
 ### 17.3 凸包、凸多角形、半平面
 
@@ -633,7 +672,8 @@ IntersectionResult<PointR> segment_circle_intersection(
 |---|---|
 | `convex_hull(points, include_collinear, eps)` | 凸包を反時計回りで返す。実数版と整数版がある。 |
 | `rotate_polygon_start_lowest(polygon)` | 整数凸包の先頭を、最下段かつ最左の点へ移す。 |
-| `convex_diameter(polygon)` | 反時計回り凸多角形の直径を回転キャリパーで求める。 |
+| `convex_diameter(polygon)` | 時計回り・反時計回りの実数凸多角形の直径を求める。 |
+| `convex_diameter_pair(polygon)` | 直径を与える元の頂点の添字2個と距離を返す。 |
 | `convex_cut(polygon, a, b, eps)` | 有向直線 `a→b` の左側で凸多角形を切る。 |
 | `convex_polygon_intersection(a, b, eps)` | 二つの反時計回り凸多角形の共通部分を返す。 |
 | `half_plane_intersection(half_planes, eps)` | 半平面群の有界な共通部分を多角形として返す。 |
@@ -642,11 +682,40 @@ IntersectionResult<PointR> segment_circle_intersection(
 | `TranslatedConvexIntersectionI::reset(base, translations)` | 判定器を再構築する。時計回り入力は内部で反転する。 |
 | `TranslatedConvexIntersectionI::contains(point)` | 点がすべての平行移動凸多角形に含まれるか `__int128` で厳密に判定する。境界を含む。 |
 | `TranslatedConvexIntersectionI::edge_count()` | 判定に使用する辺数を返す。 |
-| `minkowski_sum_convex(a, b)` | 二つの凸多角形のMinkowski和を返す。整数版と実数版がある。 |
+| `minkowski_sum_convex(a, b)` | 整数または実数の点列から凸包を取り、辺を偏角順に併合してMinkowski和を返す。整数版で出力座標が `long long` に収まらなければ `IntegerOverflow`。 |
+| `minkowski_difference_convex(a, b, eps)` | 実数点列について、すべての差 `x − y`（x は a の点、y は b の点）の凸包を返す。これは a の凸包と、b の凸包を原点に関して反転した図形とのMinkowski和。 |
+| `convex_layer_depths(points)` | 整数点ごとの層番号を入力順に返す。最外層を1とし、最後に残った異なる座標が2個以下ならその点の番号は0とする。 |
 | `convex_layers_count(points)` | 凸包を外側から取り除いた層数を返す。境界上の点は同じ層として除く。 |
-| `convex_polygons_disjoint(a, b, allow_touch, eps)` | 二つの凸多角形の内部が分離しているか返す。`allow_touch=true` なら境界接触を許す。 |
-| `maximum_triangle_area2(points)` | 点集合から選ぶ三角形の最大面積の2倍を `__int128` で返す。 |
-| `maximum_quadrilateral_area2(points)` | 点集合から選ぶ四角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h とすると、計算量は O(n log n + h²)。 |
+| `convex_polygons_disjoint(a, b, allow_touch, eps)` | 符号付き距離が `eps` より大きければ真。`allow_touch=true` なら境界接触を許し、符号付き距離が `−eps` 以上で真。 |
+| `maximum_triangle_area2(points)` | 三角形の最大面積の2倍を `__int128` で返す。点数を n、凸包の頂点数を h として時間 `O(n log n + h²)`。 |
+| `maximum_quadrilateral_area2(points)` | 四角形の最大面積の2倍を `__int128` で返す。時間 `O(n log n)`、空間 `O(n)`。 |
+
+両関数とも、座標差が符号付き64ビットを超える場合に対応する。必要な異なる点が足りなければ0を返し、答えが符号付き128ビットに収まらなければ `IntegerOverflow` を送出する。
+
+四角形で一方の対角線を固定すると、残る2頂点はその直線の両側で最も遠い点に取れる。したがって、凸包が4頂点以上なら平行な支持線で挟める頂点対を対角線の候補にすればよい。支持線が辺に沿う場合はその端点でも同じ面積を得られる。回転キャリパー法で候補を順に調べ、対角線の向きに合わせて両側の最遠点も前に進める。凸包構築後の走査は `O(h)`。凸包が三角形のときは、残りの点を辺の間に挿入したときの面積の減少が最小になる位置を `O(n)` で探す。
+
+#### 凸多角形の直径と最遠点対
+
+```cpp
+std::vector<PointR> p{{0,0},{4,0},{0,3}};
+auto r = convex_diameter_pair(p);  // first = 1, second = 2, distance = 5
+```
+
+`DiameterPair` の `first` と `second` は入力中の異なる添字を昇順に並べたもの。最遠点対が複数あるときはそのうちの1組を返す。2点未満では両添字が `-1`、距離は `0`。全点が同一で2点以上なら添字は `0` と `1`。距離だけが必要な場合は `convex_diameter(p)` を使える。
+
+頂点は凸多角形の周に沿って並べる。辺上の中間点、連続する重複点、末尾に追加した先頭の複製を含めてもよい。辞書順の両端から回転キャリパーで走査し、最大の距離の二乗に対して最後に一度だけ平方根を取る。どちらの関数も時間は `O(N)`、補助領域は `O(1)`。外積と距離の二乗は `Real` で計算する。
+
+#### 整数凸包と層番号
+
+整数凸包では、未整列の点列から最大1,024点を取り、x+y と x−y が最大・最小になる点を選ぶ。この4点を結ぶ四角形の内部に十分な数の点があれば、厳密に内部にある点を整列前に除く。辺上の点は残し、向きの判定は整数で行う。
+
+層番号を求める場合は、最初に全点を一度だけ整列する。各層で凸包境界上の点をまとめて除き、残った点の整列順を保つ。同じ座標の点はすべて同じ番号になる。異なる座標が3個以上あり、全点が共線の場合も1層と数える。入力が N 点、異なる座標が M 個、層数が L のとき、時間は `O(N log N + ML)`、追加空間は `O(N)`。
+
+```cpp
+std::vector<gs::PointI> p{{0,0},{2,0},{2,2},{0,2},{1,0},{1,1},{1,1}};
+auto d = gs::convex_layer_depths(p); // {1,1,1,1,1,0,0}
+int layers = gs::convex_layers_count(p); // 1
+```
 
 #### 動的凸包
 
@@ -661,7 +730,7 @@ IntersectionResult<PointR> segment_circle_intersection(
 
 #### 凸多角形を障害物とする経路
 
-以下の関数は、頂点が反時計回りに並んだ凸多角形を前提とする。多角形の境界上は通行できる。
+以下の関数は、頂点が反時計回りに並んだ凸多角形を前提とする。多角形の境界上は通行できる。末尾に先頭と同一の点を1個追加してもよい。それ以外の連続する重複点は事前に取り除く。
 
 ```cpp
 bool segment_intersects_convex_polygon_interior(
@@ -682,7 +751,7 @@ std::vector<int> convex_polygon_visible_vertices_ccw(
 );
 ```
 
-多角形の外部にある点から、内部を横切らずに結べる頂点の添字を返す。点が内部または境界上にある場合は空配列を返す。
+多角形の外部にある点から、内部を横切らずに結べる頂点の添字を返す。点が内部または境界上にある場合は空配列を返す。先頭と末尾が同一の頂点で、その頂点が見える場合は両方の添字を返す。
 
 ```cpp
 struct ConvexObstaclePathResult {
@@ -701,7 +770,7 @@ ConvexObstaclePathResult shortest_path_avoiding_convex_polygon(
 
 凸多角形の内部へ入らずに `start` から `target` へ移動する最短距離と経路を返す。経路は始点、必要な多角形頂点、終点の順に入る。始点または終点が多角形の内部・境界上にある場合、`distance` は非数となる。
 
-計算量は頂点数を `N` として `O(N log N)`。
+直進できる場合は `direct` が `true` となり、始点と終点だけを返す。迂回が必要なら始点から見える各頂点までの距離を初期値とし、その最小値を持つ頂点から周を両方向に1回ずつ走査する。辺の長さは非負なので、この頂点への距離は他の頂点を経由しても短くならず、ここで周を切ってよい。終点から見える頂点を経由する候補のうち最短の経路を1本返す。頂点数を `N` として時間・補助領域ともに `O(N)`。
 
 ```cpp
 Real distance_between_convex_polygons(
@@ -711,7 +780,11 @@ Real distance_between_convex_polygons(
 );
 ```
 
-二つの凸多角形の最短距離を返す。交差または包含している場合は `0`。現在の実装は `O(NM)`。
+二つの凸多角形の最短距離を返す。交差・包含する場合や距離が `eps` 以下の場合は 0。片方でも空なら正の無限大となる。
+
+`signed_distance_between_convex_polygons(first, second)` は離れているときに正の距離、接触時に 0、重なっているときに負の値を返す。負の値の絶対値は、片方を平行移動してちょうど接触するまでの最短移動量で、包含も扱える。例えば、一辺4の同じ正方形を二つ重ねると −4 になる。片方でも空なら正の無限大。
+
+Minkowski和・差、距離、分離判定の計算量は、二つの入力の点数を N, M として時間 `O((N+M) log(N+M))`、空間 `O(N+M)`。距離と分離判定では差の凸包に対する原点の位置を調べる。許容誤差は距離に適用する。実数版では、丸め誤差や凸包の許容誤差に近い点の並びで、残る頂点が変わることがある。
 
 ### 17.4 点集合アルゴリズムと探索構造
 
@@ -725,28 +798,103 @@ Real distance_between_convex_polygons(
 | `circle_from_two_points(a, b)` | 二点を直径の両端とする円。 |
 | `circle_from_three_points(a, b, c)` | 三点を通る円。共線なら負の半径を返す。 |
 | `minimum_enclosing_circle(points, eps)` | 最小包含円を求める。 |
-| `KdTree2D(points)` | KD木を構築する。 |
+| `KdTree2D(points)` | KD木を構築する。添字に `int` を使い、点数が `int` の最大値を超えると `IntegerOverflow`。 |
 | `KdTree2D::reset(points)` | 点集合を入れ替えて再構築する。 |
 | `count_points_in_rectangles(points, boxes)` | `vector<PointI>` と `vector<array<long long,4>>` を渡すと各閉矩形の点数を入力順に `vector<int>` で返す。矩形は `{xmin, ymin, xmax, ymax}`。上下限が逆なら0、重複点は別々に数える。点数 N、矩形数 Q として、走査線と Fenwick 木で時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `count_points_in_manhattan_balls(points, queries)` | `vector<PointI>` と `vector<array<long long,3>>` を受け取り、各 `{x, y, r}` について中心 (x, y) からのマンハッタン距離が r 以下の点数を入力順に返す。重複点を含み、負の半径なら0。座標を `__int128` で (x+y, x−y) に変換して閉矩形に帰着する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
+| `count_points_in_chebyshev_balls(points, queries)` | 上と同じ入力形式で、各中心からチェビシェフ距離が r 以下の点数を返す。軸に平行な正方形の境界上の点と重複点を含み、負の半径なら0。端点の計算には `__int128` を使用する。時間 `O((N+Q) log(N+Q))`、空間 `O(N+Q)`。 |
 | `KdTree2D::range_search(sx, tx, sy, ty)` | 閉矩形内にある点の元の添字を昇順で返す。 |
-| `count_manhattan_segment_intersections(segments)` | 軸平行線分の水平・垂直交差数を走査線で数える。 |
+| `KdTree2D::range_count(sx, tx, sy, ty)` | 閉矩形 `[sx,tx] × [sy,ty]` 内の点数を返す。上下限が逆なら 0。 |
+| `KdTree2D::count_in_disk(center, radius)` | 中心 `PointI`、半径 `long long` の閉円盤内の点数を返す。半径は二乗せずに渡す。負なら 0。 |
+| `count_manhattan_segment_intersections(segments)` | 交差する水平線分と垂直線分の組数を `I64` で返す。 |
+| `manhattan_segment_intersection_counts(segments)` | 各線分と交差する直交線分の本数を入力順に `vector<int>` で返す。 |
 | `ClosestPairResultR` | `first`, `second`, `distance` を持つ最近点対の結果型。添字は元入力の0始まり。 |
 | `closest_pair(points)` | 最近点対の元添字と距離を `O(N log N)` で返す。同距離なら添字の組が辞書順最小のものを返す。同一座標の点が複数組ある場合も同様。 |
-| `count_castle_quadruples(points)` | 各点を内部に含む4点組の総数を数える。一般位置を想定する。 |
-| `maximum_bottleneck_triangle_distance2(points)` | 三辺の最小二乗距離を最大にする三角形について、その値を返す。 |
+| `count_triangles_containing_point(points, q)` | 整数点 q を内部に含む三角形の個数を返す。 |
+| `count_quadruples_containing_point(points, q)` | 凸包の内部に整数点 q を含む4点組の個数を返す。凸包が三角形になる場合も含む。 |
+| `count_castle_quadruples(points)` | 各入力点を順番に除き、その点を凸包の内部に含む残りの4点組を数えて合計する。 |
+| `KdTree2D::bottleneck_triangle()` | 3点間の最小距離を最大にする添字の組と、その最小距離の二乗を `KdTree2D::Packing` で返す。 |
+| `maximum_bottleneck_triangle_distance2(points)` | 同じ最小距離の二乗を `unsigned long long` で返す。答えが範囲を超えると `IntegerOverflow`。 |
 | `maximum_equal_nonoverlapping_circle_radius(points)` | 三中心を選んで置ける同半径・非重複円の最大半径を返す。 |
-| `maximum_weight_on_line(points, weights)` | 一直線上にある点の重み和の最大値を返す。空集合を許すため結果は0未満にならない。 |
-| `minimum_collinear_segment_cover(segments)` | 同一直線上で重なる線分を併合したときの最小線分数を返す。 |
-| `farthest_manhattan_distance(points)` | 同じ次元の整数点集合について、最大L1距離を `O(N 2^d)` で返す。 |
+| `maximum_weight_on_line(points, weights)` | 一直線上の全点の重み和の最大値を返す。同一座標の重みは合算し、負の重みも含める。空集合を許し、結果の下限は0。答えが `long long` を超える場合は `IntegerOverflow`。 |
+| `minimum_collinear_segment_cover(segments)` | 同一直線上で重なるか端点が接する線分を併合したときの最小線分数を返す。長さ0の線分は無視する。 |
+| `farthest_manhattan_distance(points)` | 最大マンハッタン距離を `long long` で返す。従来どおり63次元以上は `std::invalid_argument`、距離が範囲外なら `std::overflow_error`。 |
+| `farthest_manhattan_pair(points)` | 最大マンハッタン距離と点対を `ManhattanPair` で返す。`first`, `second` は0始まりの添字、`distance` は `__int128`。63次元以上にも対応する。 |
 | `TriangleTypeCounts` | `acute`, `right`, `obtuse`, `degenerate` に三角形の個数を保持する。 |
 | `count_triangle_types(points)` | 整数点集合から選ぶ全三点組を鋭角・直角・鈍角・退化に分類する。計算量は `O(N^2 log N)`。 |
-| `maximum_angle_radians(points)` | 点集合から選ぶ三点で作れる最大角をラジアンで返す。整数点版と実数点版がある。 |
+| `maximum_angle_radians(points)` | 異なる位置の三点で作れる最大角をラジアンで返す。三点を選べない場合は0。整数点版と実数点版がある。 |
 | `maximum_angle_degrees(points)` | 上記を度数法で返す。 |
-| `nearest_site_direction_probabilities(points)` | 観測点を無限遠へ動かしたとき、各点が最近点になる方向の割合を返す。凸包内部の点は0。 |
+| `nearest_site_direction_probabilities(points)` | 観測点を無限遠へ動かしたとき、各点が最近点になる方向の割合を返す。凸包内部の点は0。同一座標の点が複数ある場合は、最初の添字にその方向の割合を割り当てる。 |
 | `similarity_scale_from_point_sets(a, b)` | 二点集合の重心からの最大距離の比を返す。 |
 
-`count_triangle_types` は同一座標に複数の点がある場合も扱う。同一座標を二点以上含む組と、共線な三点組は `degenerate` に数える。
+`maximum_weight_on_line` は座標ごとに重みを合計し、合計が正の点を辞書順に始点として調べる。各始点では、後続の正の点とすべての負の点を傾きごとにまとめる。直線上で最初の正の点が始点のときに、その直線の合計が得られる。それ以降は正の重みだけが除かれるので過大評価しない。異なる座標が M 個、入力が N 点なら時間 `O(N log N + M² log M)`、追加空間 `O(M)`。
+
+KD木の二つの集計関数は重複点を別々に数える。部分木の外接矩形が検索領域に含まれる場合、添字を列挙せずに部分木の点数を加算する。最悪の問い合わせ時間は `O(N)`。木全体の外接矩形が検索領域に含まれる場合は `O(1)`。
+
+```cpp
+gs::KdTree2D tree({{0, 0}, {3, 4}, {3, 4}, {5, 5}});
+int box = tree.range_count(0, 3, 0, 4);   // 3
+int disk = tree.count_in_disk({0, 0}, 5); // 3
+```
+
+#### 軸平行線分の交差数
+
+```cpp
+std::vector<gs::AxisAlignedSegmentI> s{
+    {{0,0},{4,0}}, {{2,-1},{2,1}}, {{4,0},{4,2}}, {{2,0},{2,0}}
+};
+auto total = gs::count_manhattan_segment_intersections(s); // 3
+auto counts = gs::manhattan_segment_intersection_counts(s); // {2,2,1,1}
+```
+
+線分は軸に平行なものを渡す。端点での接触を含め、長さ0の線分は水平として扱う。平行な線分同士は数えない。交点が同じでも線分の組ごとに数えるため、各線分の本数の和は全体の組数の2倍になる。
+
+同じ x 座標では水平線分の開始、垂直線分、水平線分の終了の順に処理する。垂直線分については、その y 区間にある有効な水平線分の本数を Fenwick 木で求める。線分ごとの集計ではもう一つの Fenwick 木で垂直線分の通過回数を記録し、各水平線分の両端での差を取る。交差を列挙せず、線分数を `N` としていずれも時間 `O(N log N)`、追加空間 `O(N)`。`N` が `int` の最大値を超えると `IntegerOverflow` を送出する。
+
+#### マンハッタン距離が最大の点対
+
+```cpp
+std::vector<std::vector<long long>> p{{1,0}, {0,1}, {-1,0}, {0,-1}};
+auto r = gs::farthest_manhattan_pair(p);
+// r.first == 0, r.second == 1, r.distance == 2
+```
+
+同じ最大距離を与える点対が複数あるときは、元の添字を小さい順に並べた組が辞書順で最小のものを返す。点が2個未満なら両添字は −1、距離は0。点が2個以上ですべて同じ座標の場合や0次元の場合は添字が (0, 1) となる。次元の異なる点が混在すれば両関数とも `std::invalid_argument` を送出する。
+
+N 点、d 次元とする。各座標に符号を付けた和の最大値と最小値の差を求め、すべての符号パターンについて最大を取る。全符号を反転しても差は同じなので最後の符号を固定できる。残りの符号をグレイコード順にたどり、毎回1座標だけ符号を切り替える。変化分はその座標の2倍またはその負値であり、差や和は符号付き128ビット整数で計算する。
+
+d が正のとき、符号の走査は時間 `O(N(d + 2^d))`、追加空間 `O(2^d)`（符号ごとに最小値・最大値と添字を保存）。d が63以上、または `N d < 2^d` の場合は、時間 `O(N² d)`、追加空間 `O(1)` の全点対比較に切り替える。点数と次元がともに大きい場合は計算量に注意する。
+
+#### 等半径の円を置く3点の選択
+
+異なる添字を3個選ぶ。共線でもよく、同じ座標を選ぶと最小距離は0になる。最適解が複数ある場合はその一つを返す。`indices` は入力の0始まりの添字で、3点未満なら `{-1,-1,-1}` となり、距離と半径は0になる。
+
+```cpp
+std::vector<gs::PointI> p{{0,0}, {3,0}, {0,4}, {1,1}};
+auto result = gs::KdTree2D(p).bottleneck_triangle();
+// indices は 0, 1, 2 の順不同。distance2 は {false, 9}。
+auto radius = gs::maximum_equal_nonoverlapping_circle_radius(p); // 1.5
+```
+
+符号付き64ビット整数座標では、二乗距離に最大129ビットを要する。`distance2.first` が最上位の1ビット、`distance2.second` が下位128ビットを表す。半径はこの値を実数に変換して平方根の半分を返すため、二乗距離が64ビットを超える場合にも使える。
+
+KD木の三つの部分木について、外接矩形間の最大二乗距離を各組で求める。三つの値の最小値は、その範囲で選べる解の上限になる。上限が現在の最良値以下なら探索を打ち切り、それ以外は点数が最も多い部分木を分割する。全点対を保存せず、木を含む追加空間は `O(N)`。枝刈りの効果は分布に依存し、最悪の探索時間の上限は `O(N³)`。
+
+#### 三角形の分類と内部点の集計
+
+点は `PointI` で指定する。組は順序を区別せず、同じ座標でも添字が異なれば別の点として数える。`count_triangle_types` は重複座標を含む組と共線な三点組を `degenerate` に数える。内部点の集計では辺上や頂点上の q を除き、面積0の凸包には内部点がないものとする。
+
+```cpp
+std::vector<gs::PointI> p{{-1,0}, {1,0}, {0,-1}, {0,1}};
+auto a = gs::count_triangles_containing_point(p, {0,0});   // 0（どの三角形でも辺上）
+auto b = gs::count_quadruples_containing_point(p, {0,0});  // 1
+p.push_back({0,0});
+auto c = gs::count_castle_quadruples(p);                   // 1
+```
+
+基準点から見た方向を直線ごとにまとめ、正反対の二方向の点数を別々に保持する。三角形の分類では直角を境に走査し、内積の符号と累積和で鋭角側と鈍角側を区別する。内部点の集計では、基準点から見た方向が一つの閉半円に収まる組を除く。正反対の二方向だけからなる組は半円の始点が二つあるため、重複を補正する。4点組では、基準点と同じ位置の点を一つ選び、残り三点の三角形が基準点を内部に含む場合も数える。
+
+入力 N 点のうち異なる位置を M 個とする。指定した q の集計は時間 `O(N log N)`、三角形の分類は `O(N log N + M² log M)`。`count_castle_quadruples` は入力全体の凸包境界を基準点から除外するので、内部にある異なる位置が H 個なら `O(N log N + HM log M)`。各個数の戻り値は `long long` で、範囲を超えると `std::overflow_error` を送出する。入力点数は `int` の最大値までとする。
 
 `minimum_kth_weighted_distance` とは異なり、この節の点集合アルゴリズムは、特記がない限り入力点そのものを対象とする。
 
@@ -768,8 +916,39 @@ Real distance_between_convex_polygons(
 | `tangent_points_from_point(circle, point, eps)` | 点から円へ引いた接線の接点を返す。 |
 | `common_tangents(a, b, eps)` | 二円の共通接線を、各円上の接点の組で返す。 |
 | `circle_circle_intersection_area(a, b)` | 二円の共通部分面積。 |
-| `circle_polygon_intersection_area(circle, polygon)` | 円と多角形の共通部分面積。多角形は単純多角形を想定する。 |
-| `circle_union_area(circles, eps)` | 複数円の和集合面積を返す。 |
+| `circle_polygon_intersection_measure(circle, polygon)` | 円盤と単純多角形の共通部分の面積と周長を `CirclePolygonMeasure` の `area` と `perimeter` に入れて返す。 |
+| `circle_polygon_intersection_area(circle, polygon)` | 円盤と単純多角形の共通部分面積を返す。 |
+| `maximum_disk_overlap(circles)` | 平面上の1点を同時に含む閉円盤の最大個数を返す。円周上も含み、同じ円盤を別々に数える。半径0は1点とし、負の半径は無視する。 |
+| `circle_union_measure(circles, eps)` | 円盤の和集合の面積と周長を `CircleUnionMeasure` の `area` と `perimeter` に入れて返す。 |
+| `circle_union_area(circles, eps)` | 円盤の和集合の面積を返す。 |
+| `circle_union_perimeter(circles, eps)` | 円盤の和集合の周長を返す。穴の境界も含める。 |
+
+#### 円盤と単純多角形の共通部分
+
+```cpp
+gs::CircleR disk{{0,0},1};
+std::vector<gs::PointR> p{{-2,0},{2,0},{2,2},{-2,2}};
+auto m = gs::circle_polygon_intersection_measure(disk, p);
+// 上半円なので m.area は π/2、m.perimeter は π+2。
+```
+
+凹多角形でもよく、頂点は時計回りと反時計回りのどちらでもよい。共通部分が複数に分かれる場合は全成分の面積と周長を合計する。点で接するだけなら両方とも0。半径は従来の面積計算と同様に絶対値を使う。半径0または頂点数が3未満のときは両方とも0を返す。
+
+全頂点が円盤内にある場合は、多角形の頂点の一つを原点として桁落ちを抑える。それ以外は各辺を円盤の内側と外側に分ける。内側の線分は外積で面積に寄与し、その長さを周長に加える。外側の部分を中心から円周へ投影すると、向きが逆の弧は打ち消し合い、多角形の内側にある弧だけが残る。外側で連続する辺では中間の偏角が相殺されるので、交点の偏角と、偏角が折り返す半直線を横切った向きと回数から弧の角度を求める。辺が円に接するだけの場合は、接点以外の部分を外側として扱う。
+
+N 頂点で時間 `O(N)`、追加空間 `O(1)`。この計算は浮動小数点を使う。ほぼ接する辺や、部分的に交わる図形で円の中心を引くと頂点の差が丸めで失われる場合には誤差が大きくなり得る。
+
+#### 円盤の和集合
+
+```cpp
+std::vector<gs::CircleR> disks{{{0,0},1}, {{2,0},1}, {{0,0},0.5L}};
+auto m = gs::circle_union_measure(disks);
+// 外接する単位円盤が2個。面積は 2π、周長は 4π。
+```
+
+半径が正の円盤だけを対象とし、重複する円周は一度だけ数える。すべて同心なら最大の円盤だけで計算する。それ以外では中心の分布が広い座標軸に沿って整列し、最大半径を使って重なる可能性のある範囲だけを調べる。他の円盤に覆われた弧をまとめ、残りの弧から面積と周長を同時に求める。互いに重なる円盤をたどる際は、その探索を始めた円盤の中心を原点にして、平行移動による面積の桁落ちを抑える。
+
+円盤数が N のとき、最悪時間は `O(N² log N)`、追加空間は `O(N)`。面積と周長の両方が必要なら `circle_union_measure` を一度呼べばよい。数値計算の許容誤差 `eps` は既定で `1e-12L`。包含判定には半径の和に対する相対誤差を使い、角度が `eps` ラジアン以下の隙間は無視する。ほぼ内接する円盤や半径の桁が大きく異なる入力では丸めの影響を受ける。
 
 #### 二円共通部分面積から中心間距離を求める
 
@@ -854,7 +1033,7 @@ void sort_by_polar_angle(std::vector<PointI>& directions);
 
 `normalize_direction` は零でない整数ベクトルを最大公約数で割り、向きを保った原始ベクトルへ直す。反対向きのベクトルは同一視しない。零ベクトルを渡した場合は零ベクトルを返す。
 
-`polar_angle_less` は正の x 軸から反時計回りに測った偏角で比較する。`atan2` を使わず、整数の外積で順序を決める。`sort_by_polar_angle` はこの順序で配列を整列する。
+`polar_angle_less` は正の x 軸から反時計回りに測った偏角で比較する。`atan2` を使わず、整数の外積で順序を決める。`sort_by_polar_angle` はこの順序で配列を整列する。零ベクトルは先頭に置く。
 
 ```cpp
 struct PolarDirectionCounterI {
@@ -863,13 +1042,16 @@ struct PolarDirectionCounterI {
 
     long long total_weight() const;
     size_t distinct_direction_count() const;
+    std::optional<PointI> kth_direction(long long k) const;
     long long direction_weight(PointI direction) const;
     long long count_counterclockwise_inclusive(PointI from, PointI to) const;
     long long count_clockwise_inclusive(PointI from, PointI to) const;
 };
 ```
 
-同じ向きのベクトルをまとめ、偏角の円環区間に含まれる個数または重みを返す。区間の両端は含む。`from` と `to` が同じ向きなら、その方向だけを数え、一周分とはみなさない。重みは非負でなければならない。
+同じ向きのベクトルをまとめ、偏角の円環区間に含まれる個数または重みを返す。区間の両端は含む。`from` と `to` が同じ向きなら、その方向だけを数え、一周分とはみなさない。重みは非負でなければならない。零ベクトルと重み0は集計せず、合計が `long long` を超える場合は `IntegerOverflow` を送出する。
+
+`kth_direction(k)` は正の x 軸から反時計回りに、各方向を重みの回数だけ数えたときの第 k 番目の原始ベクトルを返す。順位は1から始まり、範囲外は `std::nullopt`。例えば方向 (4, 2) の重みが2、方向 (0, 1) の重みが1なら、1番目と2番目は (2, 1)、3番目は (0, 1) となる。
 
 構築は `O(N log N)`、各問い合わせは `O(log N)`。
 
@@ -885,13 +1067,16 @@ struct PolarDirectionCounterI {
 | `BoundingBoxR::area()` | 面積を返す。 |
 | `axis_aligned_bounding_box(points)` | 点集合の軸平行外接矩形を返す。 |
 | `axis_aligned_bounding_box(segments, circles)` | 線分群と円群の軸平行外接矩形を返す。 |
-| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。面積が0なら頂点の算術平均を返す。 |
+| `polygon_centroid(polygon)` | 単純多角形の面積重心を返す。面積がほぼ0なら頂点の算術平均を返す。 |
 | `OrientedRectangleR` | 回転外接矩形。`corners`, `area`, `width`, `height`, `angle` を持つ。 |
 | `convex_polygon_minimum_width(points)` | 点集合の凸包に対する最小幅を返す。 |
 | `minimum_area_bounding_rectangle(points)` | 点集合を含む最小面積の回転長方形を返す。 |
+| `minimum_perimeter_bounding_rectangle(points)` | 点集合を含む最小周長の回転長方形を返す。周長は `2 * (width + height)`。 |
 | `rectangle_fits_in_rectangle(outer_width, outer_height, inner_width, inner_height, strict)` | 内側の長方形を回転して外側へ収められるか返す。`strict=true` なら境界接触を禁止する。 |
 
-#### 軸平行長方形の和集合
+最小幅、最小面積、最小周長の計算では、N 点から凸包を作り、回転キャリパー法で各辺に平行な外接矩形を調べる。凸包の頂点数を H とすると、凸包構築後は `O(H)`、全体では `O(N log N)`。空集合や1点では幅・高さともに 0、線分では高さが 0 となる。
+
+#### 軸平行長方形の和集合と最大重なり数
 
 ```cpp
 struct RectangleUnionMeasure {
@@ -912,7 +1097,21 @@ Real axis_aligned_rectangle_union_perimeter(
 );
 ```
 
-空でない `BoundingBoxR` を軸平行長方形として扱い、和集合の面積と周長を求める。退化長方形は無視する。計算量は長方形数を `N` として `O(N log N)`。
+空でない `BoundingBoxR` を軸平行長方形として扱い、和集合の面積と周長を求める。退化長方形は無視する。面積だけを求める場合は `axis_aligned_rectangle_union_area` を使うと、周長用の連結成分の集計を省ける。
+
+```cpp
+std::vector<gs::BoundingBoxR> boxes{
+    {0,0,2,2,false}, {2,0,4,2,false}, {2,1,2,1,false}
+};
+int closed = gs::maximum_rectangle_overlap(boxes);          // 3
+int open = gs::maximum_rectangle_interior_overlap(boxes);   // 1
+```
+
+- `maximum_rectangle_overlap` は、境界も含めて同じ点を覆う長方形の個数の最大値を返す。辺や頂点での接触を数え、幅や高さが0の線分・点も含める。
+- `maximum_rectangle_interior_overlap` は内部だけを数える。共通部分の面積が正となる長方形の最大個数に等しい。退化長方形は無視する。
+- どちらも同一の長方形を別々に数え、対象がなければ0を返す。例の `false` は `empty` の値で、省略すると空の長方形になる。
+
+いずれも有限の座標を使い、`empty` が真のものと上下限が逆のものを除外する。座標の比較に許容誤差は設けない。x 座標が等しいとき、内部の重なりでは終了辺を先に、それ以外では開始辺を先に処理する。y 方向は境界を含める重なりでは座標自体を、他の処理では隣接する座標間の区間をセグメント木で管理する。長方形数を `N` として時間 `O(N log N)`、追加空間 `O(N)`。対象となる長方形の個数の2倍が `int` の上限を超えると `IntegerOverflow` を送出する。
 
 ### 17.9 移動、可視性、重み付き距離
 
@@ -921,9 +1120,20 @@ Real axis_aligned_rectangle_union_perimeter(
 | `MovingPointDistanceResult` | 最短時刻 `time`、距離 `distance`、その時点の二点 `first`, `second` を保持する。 |
 | `minimum_distance_between_moving_points(a0, a1, b0, b1, start_time, end_time)` | 二点が各線分を同じ割合で等速移動するときの最短距離を返す。 |
 | `weighted_distance_k_feasible(points, coefficient, k, time, eps)` | ある点を選び、`coefficient[i] * distance` が `time` 以下となる点をK個以上含められるか判定する。係数は正であること。 |
-| `minimum_kth_weighted_distance(points, coefficient, k, iterations)` | 上記の最小時間を二分探索と円交点候補で求める。計算量は1回の判定につき `O(N^3)`。 |
+| `minimum_kth_weighted_distance(points, coefficient, k, iterations)` | 上記の最小時間を二分探索で近似する。係数が正でない場合、点数と係数の個数が異なる場合、または k が1から点数までの範囲外なら非数を返す。 |
 
-`minimum_kth_weighted_distance` は数値APIである。絶対・相対誤差を許す問題向けであり、`SolveStatus` を返す制約ソルバーの認証APIではない。
+各点を中心とし、半径を `(time + eps * (1 + time)) / coefficient[i]` とした閉円盤を考える。`weighted_distance_k_feasible` は、同時に k 個以上の円盤に含まれる点があれば真を返す。`eps` の既定値は `1e-11L`。二分探索にもこの許容誤差を使う。
+
+```cpp
+std::vector<gs::CircleR> disks{{{0,0},4}, {{6,0},2}, {{4,0},0}};
+int count = gs::maximum_disk_overlap(disks); // 3（接点 (4,0)）
+std::vector<gs::PointR> p{{0,0}, {6,0}};
+auto t = gs::minimum_kth_weighted_distance(p, {1,2}, 2); // 約4
+```
+
+`maximum_disk_overlap` と重み付き距離の判定では、各円の中心と円周を調べる。共通部分が空でなければ、その境界にはいずれかの円周上の点がある。半径0の円盤は中心を直接調べる。円周上では他の円盤に覆われる弧の端点を偏角順に並べ、同じ角度で始まる弧を先に数えて接点も含める。1回の判定は時間 `O(N² log N)`、追加空間 `O(N)`。
+
+いずれも有限の座標・半径・係数を想定した数値APIである。弧の端点には丸め誤差の余裕を設けるため、ほぼ接する円や桁の大きく異なる円では結果が変わることがある。`SolveStatus` による認証は行わない。
 
 #### 建物列の可視性
 

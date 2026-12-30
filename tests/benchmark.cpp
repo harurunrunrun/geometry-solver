@@ -77,9 +77,32 @@ int main() {
         s.add_on_circle(p, center, 25);
         return s.maximize_value(s.x_expr(p)).value;
     });
+    measure("integer sqrt 121 bits", 500, [](int i) {
+        Integer x = (Integer(1) << 120) + (Integer(i) << 60);
+        return integer_to_real(integer_sqrt_floor(x));
+    });
     measure("max quadrilateral", 5, [](int i) {
         std::vector<PointI> p;
         for (int x = 0; x < 200; ++x) p.push_back({x, x * x * (i + 1)});
         return Real(maximum_quadrilateral_area2(p));
+    });
+    measure("max triangle", 20, [](int i) {
+        std::vector<PointI> p;
+        for (int x = 0; x < 200; ++x) p.push_back({x, x * x * (i + 1)});
+        return Real(maximum_triangle_area2(p));
+    });
+    // Rounded circle with no long flat chain. Include the hull construction.
+    std::vector<PointI> ring;
+    for (int i = 0; i < 1024; ++i) {
+        long double a = 2*acosl(-1.L)*i/1024;
+        ring.push_back({llroundl(1e8L*cosl(a)), llroundl(1e8L*sinl(a))});
+    }
+    measure("quadrilateral ring 1024", 2, [&](int i) {
+        ring[0].x = 100000000 + i;
+        return Real(maximum_quadrilateral_area2(ring));
+    });
+    measure("triangle ring 1024", 2, [&](int i) {
+        ring[0].x = 100000000 + i;
+        return Real(maximum_triangle_area2(ring));
     });
 }

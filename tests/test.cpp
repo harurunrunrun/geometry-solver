@@ -47,6 +47,7 @@ static void constraints() {
     // A closed inequality that is tight at both roots must allow both points.
     auto bounded = s;
     bounded.add_inside_circle(c, a, 25);
+    bounded.add_outside_circle(c, b, 25);
     auto boundary = bounded.query_point_candidates(c);
     assert(boundary.values.size() == 2 && boundary.feasibility_certified && boundary.solution_set_complete);
     auto y = s.y_expr(c);
@@ -304,6 +305,49 @@ static void rectangles() {
     }
 }
 
+static void rectangle_ranks() {
+    // Try every inclusive boundary on and between y ranks of odd and even sizes.
+    std::vector<PointI> p;
+    for (int n = 1; n <= 65; ++n) {
+        p.push_back({0, 2*n});
+        p.push_back({0, 2*n});
+        std::vector<std::array<I64, 4>> boxes;
+        std::vector<int> expected;
+        for (int l = 1; l <= 2*n+1; ++l) {
+            for (int h = l; h <= 2*n+1; ++h) {
+                boxes.push_back({0, l, 0, h});
+                expected.push_back(2*(h/2 - (l-1)/2));
+            }
+        }
+        assert(count_points_in_rectangles(p, boxes) == expected);
+    }
+}
+
+static void rectangle_union() {
+    std::mt19937 rng(472);
+    for (int trial = 0; trial < 500; ++trial) {
+        std::vector<BoundingBoxR> boxes(1);
+        bool cells[12][12]{};
+        for (int i = 0; i < trial % 20; ++i) {
+            int l = 1 + rng()%11, r = 1 + rng()%11;
+            int b = 1 + rng()%11, t = 1 + rng()%11;
+            if (l > r) std::swap(l, r);
+            if (b > t) std::swap(b, t);
+            boxes.push_back({l/2.L, b/2.L, r/2.L, t/2.L, false});
+            for (int x = l; x < r; ++x)
+                for (int y = b; y < t; ++y) cells[x][y] = true;
+        }
+        int area = 0, perimeter = 0;
+        for (int x = 1; x <= 10; ++x)
+            for (int y = 1; y <= 10; ++y) if (cells[x][y]) {
+                ++area;
+                perimeter += 4 - cells[x-1][y] - cells[x+1][y] - cells[x][y-1] - cells[x][y+1];
+            }
+        auto result = axis_aligned_rectangle_union_measure(boxes);
+        assert(result.area == area/4.L && result.perimeter == perimeter/2.L);
+    }
+}
+
 static void distance_bounds() {
     for (bool manhattan : {false, true}) {
         GeoSolver<> s;
@@ -352,7 +396,24 @@ static void nearest_pairs() {
     check({});
     check({{0, 0}});
     check({{3, 3}, {0, 0}, {0, 0}, {3, 3}, {3, 3}});
+    Real tiny = std::numeric_limits<Real>::min();
+    check({{0, 0}, {0, 2*tiny}, {0, tiny}});
+    check({{0, 0}, {2*tiny, 0}, {tiny, 0}});
+    // Ties between nonadjacent x ranks must still use the original indices.
+    check({{0, 0}, {1, 0}, {0.5L, 12}, {9, 0}, {10, 0}});
     std::mt19937 rng(104);
+    for (int n : {31, 32, 33, 64, 257}) {
+        std::vector<PointR> p;
+        for (int i = 0; i < n; ++i) p.push_back({0, Real(i)});
+        std::shuffle(p.begin(), p.end(), rng);
+        check(p);
+        // Force the dense-strip fallback. The best pair straddles the columns.
+        p.push_back({0.25L, 0});
+        check(p);
+        for (int i = 0; i <= n; ++i) p[i] = {Real(i), Real((i * 71) % 257)};
+        std::reverse(p.begin(), p.end());
+        check(p);
+    }
     for (int i = 0; i < 1000; ++i) {
         int n = 2 + rng() % 80;
         std::vector<PointR> p;
@@ -374,20 +435,27 @@ static void diamonds() {
                               {0, 0, 2}, {1, 1, -1}, {lo, hi, lo}};
     assert(count_points_in_manhattan_balls({}, queries) == std::vector<int>(queries.size()));
     assert(count_points_in_manhattan_balls(pts, {}).empty());
+    assert(count_points_in_chebyshev_balls({}, queries) == std::vector<int>(queries.size()));
+    assert(count_points_in_chebyshev_balls(pts, {}).empty());
+    queries.push_back({0, 0, hi});
+    queries.push_back({-1, -1, hi});
     std::mt19937 rng(131);
     auto draw = [&] { return int(rng() % 61) - 30; };
     for (int i = 0; i < 500; ++i) pts.push_back({draw(), draw()});
     for (int i = 0; i < 2000; ++i) queries.push_back({draw(), draw(), draw() + 25});
     auto counts = count_points_in_manhattan_balls(pts, queries);
-    assert(counts.size() == queries.size());
+    auto squares = count_points_in_chebyshev_balls(pts, queries);
+    assert(counts.size() == queries.size() && squares.size() == queries.size());
     for (size_t i = 0; i < queries.size(); ++i) {
         auto [x, y, r] = queries[i];
-        int expected = 0;
+        int expected = 0, square = 0;
         for (auto a : pts) {
             __int128 u = __int128(x) - a.x, v = __int128(y) - a.y;
             expected += (u < 0 ? -u : u) + (v < 0 ? -v : v) <= r;
+            square += std::max(u < 0 ? -u : u, v < 0 ? -v : v) <= r;
         }
         assert(counts[i] == expected);
+        assert(squares[i] == square);
     }
 }
 
@@ -483,7 +551,115 @@ static void constructions() {
     assert(s.query_point(first).status == SolveStatus::Infeasible);
 }
 
+static void directed_angles_and_inversion() {
+    GeoSolver<> s;
+    // The strict sign picks a single ray of the line, even for a right angle.
+    for (int u : {-1, 0, 1}) for (int v : {-1, 0, 1}) {
+        s.clear();
+        auto a = s.point(0, 0), b = s.point(2, 1), c = s.point(-1, 3), d = s.point();
+        if (!u && !v) {
+            int n = s.constraint_count();
+            try { s.add_directed_angle(a, b, c, d, 0, 0); assert(false); }
+            catch (const std::invalid_argument&) {}
+            assert(s.constraint_count() == n);
+            continue;
+        }
+        s.add_directed_angle(a, b, c, d, Rational(u, 3), Rational(v, 3));
+        s.add_distance2(c, d, 5 * (u * u + v * v));
+        auto p = s.query_point(d);
+        assert(p.status == SolveStatus::ExactRational && p.value.exact);
+        assert(p.feasibility_certified && p.solution_set_complete && p.solution_count == 1);
+        assert(p.value.x_exact == -1 + 2 * u - v && p.value.y_exact == 3 + u + 2 * v);
+    }
+    s.clear();
+    auto o = s.point(), a = s.point(), b = s.point();
+    s.add_distance2(o, a, 9);
+    s.add_distance2(o, b, 25);
+    s.add_directed_angle(o, a, o, b, 3, -4);
+    exact(s.query_value(s.dot_expr(o, a, o, b)), 9);
+    exact(s.query_value(s.area2_expr(o, a, b)), -12);
+    exact(s.query_value(s.dist2_expr(a, b)), 16);
+
+    s.clear();
+    o = s.point(1, 2);
+    a = s.point(4, 6);
+    b = s.point();
+    s.add_equal_point(o, b);
+    s.add_directed_angle(o, a, o, b, 1, 1);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+
+    s.clear();
+    o = s.point(1, 2);
+    a = s.point(4, 6);
+    b = s.point();
+    for (int r2 : {0, -1}) {
+        try { s.add_inverse_point(b, a, o, r2); assert(false); }
+        catch (const std::invalid_argument&) {}
+    }
+    s.add_inverse_point(b, a, o, 10);
+    auto inv = s.query_point(b);
+    assert(inv.value.exact && inv.feasibility_certified);
+    assert(inv.value.x_exact == Rational(11, 5) && inv.value.y_exact == Rational(18, 5));
+    auto c = s.point();
+    s.add_inverse_point(c, b, o, 10);
+    auto original = s.query_point(c);
+    assert(original.value.exact && original.feasibility_certified);
+    assert(original.value.x_exact == 4 && original.value.y_exact == 6);
+    s.add_inverse_point(c, o, o, 10);
+    assert(s.satisfiable().status == SolveStatus::Infeasible);
+}
+
+static void mixed_products() {
+    GeoSolver<> s;
+    auto a = s.point(), b = s.point(), c = s.point(), d = s.point();
+    s.fix_x(a, Rational(1, 2));
+    s.fix_y(b, -4);
+    s.add_equal_point(a, c);
+    // Keep the other coordinates symbolic until linear elimination.
+    using F = GeoSolver<>::RawAffine;
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_y(a) - F::constant_expr(2)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_x(b) - F::constant_expr(3)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_x(d) - F::constant_expr(1)));
+    s.add_polynomial_equal_zero(s.raw_linear(s.raw_y(d) - F::constant_expr(-1)));
+    exact(s.query_value(s.dot_expr(a, b, c, d)), 19.25L);
+    exact(s.query_value(s.cross_expr(a, b, c, d)), -4.5L);
+    exact(s.query_value(s.dist2_expr(b, a)), 42.25L);
+    exact(s.query_value(s.dot_expr(a, c, b, d)), 0);
+    exact(s.query_value(s.cross_expr(d, b, a, c)), 0);
+}
+
+static void combined_proofs() {
+    for (int x=-1;x<=4;++x) for (int y=0;y<=1;++y) {
+        GeoSolver<> s;
+        auto a=s.point(0,0), b=s.point(3,0), p=s.point(x,y);
+        auto check=[](SolveResult<bool> r,bool expected) {
+            assert(r.value==expected && r.feasibility_certified);
+            if (expected) assert(r.status==St::ExactRational);
+        };
+        check(s.prove_on_segment(p,a,b),!y && x>=0 && x<=3);
+        check(s.prove_on_ray(p,a,b),!y && x>=0);
+        check(s.prove_same_direction(a,b,a,p),!y && x>0);
+        check(s.prove_opposite_direction(a,b,a,p),!y && x<0);
+    }
+}
+
+static void triangle_bounds() {
+    GeoSolver<> s;
+    auto a = s.point(0, 0), b = s.point(6, 0), c = s.point(0, 6);
+    for (int y : {-1, 0, 1}) {
+        auto p = s.point(1, y);
+        auto r = s.prove_inside_ccw_triangle(p, a, b, c);
+        auto closed = s.prove_inside_or_boundary_ccw_triangle(p, a, b, c);
+        assert(r.feasibility_certified && r.value == (y > 0));
+        assert(closed.feasibility_certified && closed.value == (y >= 0));
+    }
+}
+
 int main() {
+    combined_proofs();
+    triangle_bounds();
+    directed_angles_and_inversion();
+    mixed_products();
     distance_ranges();
     constructions();
     distance_bounds();
@@ -491,6 +667,8 @@ int main() {
     diamonds();
     geometry_conditions();
     rectangles();
+    rectangle_ranks();
+    rectangle_union();
     constraints();
     circle_queries();
     extrema();
